@@ -1,8 +1,8 @@
 /* ===== Couche de synchronisation MADY PROCLEAN (Supabase + hors ligne) =====
    Remplace window.claude.use('db' | 'downloads' | 'user' | 'desktop') de la version Claude. */
 (function(){
-const SUPA_URL_DEFAUT='';   // ← peut être rempli pour éviter la saisie au 1er lancement
-const SUPA_KEY_DEFAUT='';
+const SUPA_URL_DEFAUT='https://okdxjoiknlaysqcynrbv.supabase.co';   // ← peut être rempli pour éviter la saisie au 1er lancement
+const SUPA_KEY_DEFAUT='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9rZHhqb2lrbmxheXNxY3lucmJ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMTkzMDIsImV4cCI6MjExMTU5NTMwMn0.0La-TwUE1cgeXtDIKdP4vILwON56PFWL9iLXMch6vSI';
 const $=s=>document.querySelector(s);
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 let cfg=null;try{cfg=JSON.parse(ls.get('paieSupaCfg')||'null')}catch(e){}
@@ -84,7 +84,7 @@ async function openData(){loadLocal();if(!last&&!Object.keys(rows).length){showG
   hideGate();readyRes(DB);status();realtime();pull().then(flush);
   window.__paieMail=session.user.email;const e=$('#acctMail');if(e)e.textContent=session.user.email}
 document.addEventListener('submit',async e=>{if(e.target.id!=='gateForm')return;e.preventDefault();const f=e.target,b=$('#gateBtn');$('#gateErr').textContent='';
-  if(f.dataset.mode==='setup'){const url=$('#gUrl').value.trim().replace(/\/+$/,''),key=$('#gKey').value.trim();
+  if(f.dataset.mode==='setup'){const url=$('#gUrl').value.trim().replace(/\/rest\/v1\/?$/,'').replace(/\/+$/,''),key=$('#gKey').value.trim();
     if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)){$('#gateErr').textContent='Adresse attendue : https://xxxx.supabase.co';return}if(key.length<40){$('#gateErr').textContent='Clé publique (anon) incomplète';return}
     cfg={url,key};ls.set('paieSupaCfg',JSON.stringify(cfg));start();return}
   b.disabled=true;try{const{data,error}=await sb.auth.signInWithPassword({email:$('#gEmail').value.trim(),password:$('#gPw').value});if(error)throw error;session=data.session;await openData()}
