@@ -151,6 +151,7 @@ body.locked #lockScr{display:grid}
   <button role="tab" data-t="fixes">Sites fixes<span class="n" id="nF"></span></button>
   <button role="tab" data-t="abs">Absences &amp; remplacements<span class="n" id="nA"></span></button>
   <button role="tab" data-t="int">Interventions<span class="n" id="nI"></span></button>
+  <button role="tab" data-t="pt">Pointages<span class="n" id="nP"></span></button>
   <button role="tab" data-t="recap">Récap paie</button>
   <button role="tab" data-t="param">Paramètres</button>
 </nav>
@@ -231,7 +232,7 @@ function render0(){
   $('#bLock').disabled=!S.M;
   $('#bExport').disabled=!S.M;
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===S.tab));
-  $('#nF').textContent=S.M?S.fixes.length:'';$('#nA').textContent=S.M?absOfMonth().length:'';$('#nI').textContent=S.M?S.int.length:'';
+  $('#nF').textContent=S.M?S.fixes.length:'';$('#nA').textContent=S.M?absOfMonth().length:'';$('#nI').textContent=S.M?S.int.length:'';$('#nP').textContent=S.M&&PT[S.M]?.lignes?(ptPending()||''):'';
   $('#dlAgents').innerHTML=S.agents.map(a=>`<option value="${esc(a.nom)}">`).join('');
   $('#dlSites').innerHTML=S.sites.map(s=>`<option value="${esc(s.nom)}">`).join('');
   monthTheme();$('#moisSel').style.borderColor='var(--pri)';
@@ -239,7 +240,8 @@ function render0(){
   if(S.tab==='param'){m.innerHTML=vParam();applyCols();applySort();return}
   if(!S.M){m.innerHTML=`<div class="empty"><strong>Aucun mois de paie pour l'instant</strong>Vous venez de l'ancienne application ? Allez dans <b>Paramètres → Restaurer une sauvegarde</b> avant tout.<br>Sinon, démarrez votre premier mois puis ajoutez vos agents sur sites fixes.<br><br><button class="btn pri" data-a="firstMonth">Démarrer ${esc(mLabel(START))}</button></div>`;return}
   const lock=L?`<div class="banner lock">Ce mois est clôturé : il est conservé dans l'historique en lecture seule. Cliquez sur « Rouvrir le mois » pour le modifier.</div>`:'';
-  m.innerHTML=lock+({fixes:vFixes,abs:vAbs,int:vInt,recap:vRecap}[S.tab])();applyCols();applySort();
+  if(S.tab==='pt'&&!PT[S.M]&&ptCfg().pwd)setTimeout(ptLoad,0);
+  m.innerHTML=lock+({fixes:vFixes,abs:vAbs,int:vInt,pt:vPt,recap:vRecap}[S.tab])();applyCols();applySort();
 }
 const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y));
 const inF=(k,v)=>!S[k].length||S[k].includes(v||'');
@@ -335,6 +337,7 @@ function vParam(){
     <label style="font-weight:600;font-size:13px">Groupes de chantier<textarea id="tGroupes" rows="5">${esc(c.groupes.join('\n'))}</textarea></label><br>
     <label style="font-weight:600;font-size:13px">Types d'absence<textarea id="tAbs" rows="6">${esc(c.absences.join('\n'))}</textarea></label></div>
    <div class="card"><h3>Sauvegarde</h3><p class="mut" style="margin-top:0;font-size:14px">Télécharge toutes les données (agents, sites, listes, mois, sites fixes, absences, interventions, transferts) dans un fichier, pour les garder à l'abri ou les transférer vers une autre application.</p><button class="btn pri" data-a="backup">Télécharger une sauvegarde complète</button> <button class="btn" data-a="restore">Restaurer une sauvegarde</button></div>
+   <div class="card"><h3>Appli de pointage</h3><p class="mut" style="margin-top:0;font-size:14px">${ptCfg().pwd?"Connectée : les pointages du mois s'affichent dans l'onglet « Pointages », prêts à être ajoutés à la paie.":"Pas encore connectée. Le mot de passe de l'espace admin du pointage est demandé une fois sur cet ordinateur."}</p><button class="btn${ptCfg().pwd?'':' pri'}" data-a="ptCfg">${ptCfg().pwd?'Modifier la connexion':"Connecter l'appli de pointage"}</button></div>
    <div class="card"><h3>Compte et synchronisation</h3><p style="margin-top:0;font-size:14px">Connectée en tant que <b id="acctMail">${esc(window.__paieMail||'')}</b>.</p><p class="mut" style="font-size:14px">Les modifications sont enregistrées sur cet ordinateur puis envoyées automatiquement en ligne. Hors connexion, elles sont gardées et envoyées au retour d'internet (voir l'indicateur en haut).</p><button class="btn pri" data-a="syncNow">Synchroniser maintenant</button> <button class="btn" data-a="journal">Journal des modifications</button> <button class="btn" data-a="logout">Se déconnecter</button></div>
    <div class="card"><h3>Agents <span class="mut" style="font:500 13px Inter">${S.agents.length}</span><button class="btn" data-a="addAgent">+ Agent</button></h3>${ag?`<div class="scroll"><table><thead><tr><th>Nom</th><th>Contrat</th></tr></thead><tbody>${ag}</tbody></table></div>`:'<p class="mut">Les agents sont créés automatiquement quand vous les saisissez dans les tableaux.</p>'}</div>
    <div class="card"><h3>Sites <span class="mut" style="font:500 13px Inter">${S.sites.length}</span><button class="btn" data-a="addSite">+ Site</button></h3>${si?`<div class="scroll"><table><thead><tr><th>Site</th><th>Groupe de chantier</th></tr></thead><tbody>${si}</tbody></table></div>`:'<p class="mut">Les sites sont créés automatiquement quand vous les saisissez.</p>'}</div>
@@ -694,6 +697,110 @@ function agentPdf(name){
   foot();return buildPdf(pages)}
 async function agentPdfSave(name){try{const data=agentPdf(name);if(!data)return;await downloads.save({filename:`Détail paie ${name} ${mLabel(S.M)}.pdf`,data});toast('PDF enregistré')}catch(e){if(e?.code!=='declined')toast('PDF impossible : '+(e?.message||e?.code))}}
 
+// ---------- Pointages (connexion à l'appli de pointage, Google Apps Script)
+const PT_URL_DEFAUT='https://script.google.com/macros/s/AKfycbznk7-bSC-wgeUWUeqKfMd4a1Zpbud5F2WngGFwpDdigeEHoBAkzl6rgjBw3O-wySEFgA/exec';
+const ptCfg=()=>{try{return JSON.parse(localStorage.getItem('paiePtCfg')||'null')||{url:PT_URL_DEFAUT,pwd:''}}catch(e){return{url:PT_URL_DEFAUT,pwd:''}}};
+const ptCfgSet=c=>{try{localStorage.setItem('paiePtCfg',JSON.stringify(c))}catch(e){}};
+const PT={};// cache par mois : {loading,err,lignes,vac,le}
+const nk=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean).sort().join(' ');
+const hm=(h,m)=>String(+h).padStart(2,'0')+':'+String(+(m||0)).padStart(2,'0');
+const ptPrevu=s=>{const m=String(s||'').match(/(\d{1,2})\s*[h:]\s*(\d{0,2})\D+(\d{1,2})\s*[h:]\s*(\d{0,2})/);return m?[hm(m[1],m[2]),hm(m[3],m[4])]:['','']};
+const ptHeure=s=>{const m=String(s||'').match(/(\d{1,2})\s*[h:]\s*(\d{2})/);return m?hm(m[1],m[2]):''};
+const addDay=(d,n)=>fromDay(toDay(d)+n);
+const PRESENT=['Présent','Retard','Pointage incomplet'];
+async function ptApi(action,data){const c=ptCfg();
+  let r;try{r=await fetch(c.url,{method:'POST',body:JSON.stringify({action,pwd:c.pwd,...data})})}catch(e){throw new Error("Connexion impossible à l'appli de pointage. Vérifiez internet.")}
+  const j=await r.json().catch(()=>{throw new Error("Réponse illisible de l'appli de pointage (vérifiez l'adresse dans la configuration).")});
+  if(!j.ok)throw new Error(j.error||'Erreur appli de pointage');return j}
+async function ptLoad(){const M=S.M;if(!M)return;const c=ptCfg();if(!c.pwd){ptCfgForm();return}
+  const[du,au]=monthBounds(M).map(fromDay);PT[M]={loading:true};render();
+  try{const[rp,ad]=await Promise.all([ptApi('admin_rapport',{du,au,mode:'tous',id:''}),ptApi('admin',{du,au}).catch(()=>null)]);
+    PT[M]={lignes:rp.lignes||[],vac:ad?.vacations||[],le:new Date()}}
+  catch(e){PT[M]={err:e.message};if(/mot de passe|essais/i.test(e.message))toast("Mot de passe de l'appli de pointage refusé")}
+  render()}
+function ptCfgForm(){const c=ptCfg();
+  openDlg("Connexion à l'appli de pointage",`<p class="full mut" style="margin:0;font-size:14px">L'appli paie lit les pointages du mois avec le mot de passe de l'espace admin du pointage. Il est gardé uniquement sur cet ordinateur.</p>
+   ${F('pwd',"Mot de passe admin de l'appli de pointage",'password',c.pwd,'class="full" autocomplete="off"')}
+   <details class="full"><summary class="mut" style="cursor:pointer;font-size:13px">Adresse du serveur (à ne changer que si vous redéployez l'appli de pointage)</summary>${F('url','Adresse Google Apps Script','url',c.url,'class="full"')}</details>`,
+  {onSave:async v=>{if(!v.pwd){toast('Indiquez le mot de passe');return false}const old=ptCfg();ptCfgSet({url:v.url||PT_URL_DEFAUT,pwd:v.pwd});
+    try{await ptApi('admin',{})}catch(e){ptCfgSet(old);toast(e.message);return false}
+    Object.keys(PT).forEach(k=>delete PT[k]);toast('Appli de pointage connectée');if(S.tab==='pt')ptLoad();else render()}})}
+
+// nom côté paie (agent / site) à partir du nom côté pointage
+const pAgent=n=>{const k=nk(n);return S.agents.find(a=>nk(a.nom)===k)?.nom||S.fixes.find(f=>nk(f.agent)===k)?.agent||null};
+const pSite=n=>{const k=nk(n);return S.sites.find(s=>nk(s.nom)===k)?.nom||S.fixes.find(f=>nk(f.site)===k)?.site||null};
+const inAbs=(a,d)=>d>=a.debut&&(!a.retour||d<a.retour);
+
+function ptAnalyse(){const P=PT[S.M];if(!P?.lignes)return null;
+  const zone={};(P.vac||[]).forEach(v=>{if(v.zoneA==='HORS ZONE'||v.zoneD==='HORS ZONE')zone[v.date+'|'+nk(v.agent)+'|'+nk(v.site)]=v.distA!=null?v.distA:true});
+  const L=P.lignes.filter(l=>l.statut!=='À venir').map(l=>{const ag=pAgent(l.agent),si=pSite(l.site);const[pd,pf]=ptPrevu(l.prevu);
+    return{...l,ag:ag||l.agent,si:si||l.site,agOk:!!ag,siOk:!!si,pd,pf,hz:zone[l.date+'|'+nk(l.agent)+'|'+nk(l.site)],arr:ptHeure(l.arrivee),dep:ptHeure(l.depart)}});
+  const key=l=>nk(l.ag)+'|'+nk(l.si);
+  const hasFixe=l=>S.fixes.some(f=>nk(f.agent)===nk(l.ag)&&nk(f.site)===nk(l.si));
+  // lignes « hors planning » : pointages non prévus, ou créneau repris par un remplaçant sans site fixe ici
+  const isHors=l=>l.statut==='Hors planning'||(PRESENT.includes(l.statut)&&/rempla/i.test(l.note||'')&&!hasFixe(l));
+  // 1. sites fixes : prévu / réalisé par agent et site
+  const G={};L.filter(l=>!isHors(l)).forEach(l=>{const g=G[key(l)]??={ag:l.ag,si:l.si,agOk:l.agOk,siOk:l.siOk,prevus:0,pres:0,abs:0,absNon:0,ret:0,minRet:0,inc:0,hz:0,minP:0,minT:0};
+    g.prevus++;if(l.pd&&l.pf)g.minP+=dur(l.pd,l.pf)*60;g.minT+=num(l.duree);
+    if(PRESENT.includes(l.statut))g.pres++;if(l.statut==='Retard'){g.ret++;g.minRet+=num(l.retard)}if(l.statut==='Pointage incomplet')g.inc++;if(l.hz)g.hz++;
+    if(l.statut==='Absent'||l.statut==='Remplacé'){g.abs++;if(!S.abs.some(a=>nk(a.agent)===nk(l.ag)&&inAbs(a,l.date)))g.absNon++}});
+  const fixes=Object.values(G).map(g=>({...g,fx:S.fixes.find(f=>nk(f.agent)===nk(g.ag)&&nk(f.site)===nk(g.si))})).map(g=>({...g,ok:!g.absNon&&!g.inc&&!g.hz}))
+    .sort((a,b)=>a.si.localeCompare(b.si)||a.ag.localeCompare(b.ag));
+  // 2. absences détectées (jours absents non encore saisis), regroupées par période
+  const hors=L.filter(isHors);const used=new Set();
+  const absL=L.filter(l=>(l.statut==='Absent'||l.statut==='Remplacé')&&!S.abs.some(a=>nk(a.agent)===nk(l.ag)&&inAbs(a,l.date))).sort((a,b)=>key(a).localeCompare(key(b))||a.date.localeCompare(b.date));
+  const absP=[];
+  absL.forEach(l=>{const rep=hors.find(h=>h.date===l.date&&nk(h.si)===nk(l.si)&&nk(h.ag)!==nk(l.ag)&&!used.has(h))||null;if(rep)used.add(rep);
+    const last=absP[absP.length-1];
+    const suite=last&&key(last.l0)===key(l)&&nk(last.rep?.ag)===nk(rep?.ag)&&!L.some(x=>key(x)===key(l)&&PRESENT.includes(x.statut)&&x.date>last.fin&&x.date<l.date);
+    if(suite){last.fin=l.date;last.jours.push(l);if(rep)last.reps.push(rep)}else absP.push({l0:l,rep,fin:l.date,jours:[l],reps:rep?[rep]:[]})});
+  // 3. interventions hors planning non encore saisies
+  const intP=hors.filter(h=>!used.has(h)).map(h=>{const deja=S.int.some(i=>nk(i.agent)===nk(h.ag)&&nk(i.site)===nk(h.si)&&h.date>=i.date&&h.date<=(i.dateFin||i.date))
+      ||S.abs.some(a=>nk(a.remplacant)===nk(h.ag)&&nk(a.site)===nk(h.si)&&inAbs(a,h.date));return{...h,deja}});
+  const anom=L.filter(l=>l.hz||l.statut==='Pointage incomplet'||l.statut==='Retard');
+  return{L,fixes,absP,intP,anom,P}}
+const ptPending=()=>{const A=ptAnalyse();return A?A.absP.length+A.intP.filter(i=>!i.deja).length+A.fixes.filter(g=>g.fx&&!g.fx.pointage&&g.ok).length:0};
+
+function vPt(){const c=ptCfg();const P=PT[S.M];
+  const head=`<div class="tools"><h2>Pointages · ${esc(mLabel(S.M))}</h2>${c.pwd?`<button class="btn pri" data-a="ptLoad"${P?.loading?' disabled':''}>${P?.loading?'Chargement…':P?.lignes?'Actualiser les pointages':'Charger les pointages du mois'}</button>`:''}<button class="btn" data-a="ptCfg">${c.pwd?'Connexion':"Connecter l'appli de pointage"}</button></div>`;
+  if(!c.pwd)return head+`<div class="empty"><strong>Appli de pointage pas encore connectée</strong>Cliquez sur « Connecter l'appli de pointage » et saisissez le mot de passe de l'espace admin du pointage.<br>Ensuite, les heures pointées, les absences et les interventions hors planning du mois arrivent ici, prêtes à être ajoutées à la paie.</div>`;
+  if(!P||P.loading)return head+`<div class="empty"><strong>${P?.loading?'Lecture des pointages…':'Pointages non chargés'}</strong>${P?.loading?'':'Cliquez sur « Charger les pointages du mois ».'}</div>`;
+  if(P.err)return head+`<div class="banner lock">${esc(P.err)}</div>`;
+  const A=ptAnalyse();const L_=locked();const dis=n=>L_||isTr(n)?' disabled':'';
+  const unk=(ok,t)=>ok?'':` <span class="chip abs" title="Nom inconnu dans la paie : il sera créé, ou corrigez l'orthographe dans l'appli de pointage">${t} inconnu</span>`;
+  const hz=l=>l.hz?` <span class="chip abs">Hors zone${typeof l.hz==='number'?' · '+(l.hz>=1000?(l.hz/1000).toFixed(1).replace('.',',')+' km':l.hz+' m'):''}</span>`:'';
+  const mH=m=>fH(r2(m/60));
+  const nAbs=A.absP.length,nInt=A.intP.filter(i=>!i.deja).length,nVal=A.fixes.filter(g=>g.fx&&!g.fx.pointage&&g.ok).length;
+  // sites fixes
+  const fx=A.fixes.map(g=>{const pb=[g.absNon?`<span class="chip abs">${g.absNon} absence(s) à saisir</span>`:'',g.inc?`<span class="chip abs">${g.inc} pointage(s) incomplet(s)</span>`:'',g.hz?`<span class="chip abs">${g.hz} hors zone</span>`:'',g.ret?`<span class="chip">${g.ret} retard(s) · ${g.minRet} min</span>`:'',!g.fx?'<span class="chip">Pas de ligne « Sites fixes » ce mois</span>':''].join(' ');
+    const act=!g.fx?'':g.fx.pointage?'<span class="chip ok">Validé</span>':`<button class="btn${g.ok?' pri':''}" data-pxv="${esc(g.fx.id)}"${dis(g.ag)}>${g.ok?'Valider':'Valider quand même'}</button>`;
+    return `<tr><td><b>${esc(g.ag)}</b>${unk(g.agOk,'Agent')}</td><td>${esc(g.si)}${unk(g.siOk,'Site')}</td><td class="num">${g.prevus}</td><td class="num">${g.pres}</td><td class="num">${g.abs||'–'}</td><td class="num">${mH(g.minP)}</td><td class="num">${mH(g.minT)}</td><td class="num">${g.fx?fH(num(g.fx.hMois)):'–'}</td><td>${pb||'<span class="chip ok">Conforme</span>'}</td><td class="nw">${act}</td></tr>`}).join('');
+  // absences
+  const ab=A.absP.map((p,i)=>{const l=p.l0;return `<tr><td><b>${esc(l.ag)}</b>${unk(l.agOk,'Agent')}</td><td>${esc(l.si)}</td><td class="nw">${esc(fD(l.date))}${p.fin!==l.date?' → '+esc(fD(p.fin)):''}</td><td class="num">${p.jours.length}</td><td class="nw">${esc(l.pd&&l.pf?l.pd+' – '+l.pf:l.prevu||'')}</td><td>${p.rep?esc(p.rep.ag)+unk(p.rep.agOk,'Agent'):'<span class="mut">Personne n\'a pointé à sa place</span>'}</td><td>${esc(l.note||'')}</td><td class="nw"><button class="btn pri" data-pxa="${i}"${dis(l.ag)}>Déclarer l'absence</button></td></tr>`}).join('');
+  // interventions
+  const it=A.intP.map((h,i)=>`<tr${h.deja?' style="opacity:.55"':''}><td class="nw">${esc(fD(h.date))}</td><td><b>${esc(h.ag)}</b>${unk(h.agOk,'Agent')}</td><td>${esc(h.si)}${unk(h.siOk,'Site')}</td><td class="nw">${esc(h.arr||'?')} – ${esc(h.dep||'?')}${hz(h)}</td><td class="num">${h.duree!=null&&h.duree!==''?mH(num(h.duree)):'–'}</td><td class="nw">${h.deja?'<span class="chip ok">Déjà dans la paie</span>':!h.dep?'<span class="chip abs">Départ non pointé</span> ':''}${h.deja?'':`<button class="btn pri" data-pxi="${i}"${dis(h.ag)}>Ajouter l'intervention</button>`}</td></tr>`).join('');
+  const an=A.anom.map(l=>`<tr><td class="nw">${esc(fD(l.date))}</td><td><b>${esc(l.ag)}</b></td><td>${esc(l.si)}</td><td class="nw">${esc(l.prevu||'')}</td><td class="nw">${esc(l.arr||'–')} – ${esc(l.dep||'–')}</td><td>${l.statut==='Retard'?`<span class="chip">Retard +${num(l.retard)} min</span>`:l.statut==='Pointage incomplet'?'<span class="chip abs">Pointage incomplet</span>':''}${hz(l)}</td><td>${esc(l.note||'')}</td></tr>`).join('');
+  const sec=(t,sub,body,cols,vide)=>`<h3 style="margin:22px 0 6px">${t}</h3><p class="mut" style="margin:0 0 10px;font-size:13px">${sub}</p>${body?`<div class="scroll"><table><thead><tr>${cols.map(c=>`<th${c[1]?' class="num"':''}>${c[0]}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`:`<p class="mut">${vide}</p>`}`;
+  return head+(L_?'<div class="banner lock">Mois clôturé : rouvrez-le pour ajouter des éléments à la paie.</div>':'')+
+  `<p class="mut" style="margin:-4px 0 12px;font-size:13px">Pointages lus le ${esc(P.le.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}))}. Rien n'est ajouté à la paie sans votre clic : chaque bouton ouvre le formulaire pré-rempli, à vérifier puis enregistrer.</p>
+  <div class="kpis"><div class="kpi"><b>${nVal}</b><span>pointage(s) conforme(s) à valider</span></div><div class="kpi"><b>${nAbs}</b><span>absence(s) détectée(s) à déclarer</span></div><div class="kpi"><b>${nInt}</b><span>intervention(s) hors planning à ajouter</span></div><div class="kpi"><b>${A.anom.length}</b><span>anomalie(s) : retards, hors zone, incomplets</span></div></div>`+
+  sec('Sites fixes : prévu / pointé',`Heures prévues au planning du pointage et heures réellement pointées, par agent et par site. « Valider » coche « Pointage validé » dans Sites fixes.${nVal>1?` <button class="btn" data-a="ptValAll"${L_?' disabled':''}>Valider les ${nVal} lignes conformes</button>`:''}`,fx,[['Agent'],['Site'],['Créneaux prévus',1],['Présences',1],['Absences',1],['H. prévues',1],['H. pointées',1],['H/mois paie',1],['Contrôle'],['']],'Aucun créneau planifié ce mois dans l\'appli de pointage.')+
+  sec('Absences détectées',"Créneaux prévus sans pointage, pas encore déclarés dans « Absences ». Si quelqu'un a pointé à la place sur le même site et le même jour, il est proposé comme remplaçant. Choisissez le type d'absence dans le formulaire.",ab,[['Agent absent'],['Site'],['Dates'],['Jours',1],['Horaires prévus'],['Remplacé par'],['Remarque'],['']],'Aucune absence à déclarer. 👍')+
+  sec('Interventions hors planning',"Pointages sur un site où l'agent n'était pas prévu (et qui ne sont pas des remplacements). Choisissez la prestation dans le formulaire.",it,[['Date'],['Agent'],['Site'],['Pointé'],['Heures',1],['']],'Aucune intervention hors planning.')+
+  sec('Anomalies à contrôler','Pour information : à vérifier avant de transférer la paie.',an,[['Date'],['Agent'],['Site'],['Prévu'],['Pointé'],['Anomalie'],['Remarque']],'Aucune anomalie. 👍')}
+
+async function ptAction(t){const A=ptAnalyse();if(!A)return;
+  if(t.dataset.pxv){const f=S.fixes.find(x=>x.id===t.dataset.pxv);if(!f||locked())return;if(isTr(f.agent)){toast(trMsg(f.agent));return}
+    t.disabled=true;try{await db.doc('fixes/'+f.id).update({pointage:true});toast(f.agent+' · '+f.site+' : pointage validé')}catch(e){t.disabled=false;toast('Erreur : '+e.message)}return}
+  if(t.dataset.pxa!=null){const p=A.absP[+t.dataset.pxa];if(!p)return;const l=p.l0;
+    absForm({agent:l.ag,site:l.si,debut:l.date,retour:addDay(p.fin,1),hDebut:l.pd,hFin:l.pf,nb:p.jours.length,
+      remplacant:p.rep?.ag||'',rDebut:p.jours.length===1&&p.rep?.arr?p.rep.arr:l.pd,rFin:p.jours.length===1&&p.rep?.dep?p.rep.dep:l.pf,rNb:p.reps.length||'',
+      comment:'Détecté par le pointage'+(p.jours.length>1?' : '+p.jours.map(j=>fD(j.date).slice(0,5)).join(', '):'')});return}
+  if(t.dataset.pxi!=null){const h=A.intP[+t.dataset.pxi];if(!h)return;
+    intForm({date:h.date,agent:h.ag,site:h.si,hDebut:h.arr,hFin:h.dep,nb:1,hTot:h.duree!=null&&h.duree!==''?r2(num(h.duree)/60):null,comment:'Pointage hors planning'+(h.note?' · '+h.note:'')});return}}
+async function ptValAll(){const A=ptAnalyse();if(!A||locked())return;const L=A.fixes.filter(g=>g.fx&&!g.fx.pointage&&g.ok&&!isTr(g.ag));let n=0;
+  for(const g of L){try{await db.doc('fixes/'+g.fx.id).update({pointage:true});n++}catch(e){toast('Erreur : '+e.message);break}}toast(n+' pointage(s) validé(s)')}
+
 // ---------- événements
 document.addEventListener('click',async e=>{
   if(e.target.closest('.trc'))return;
@@ -702,6 +809,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.pt){e.stopPropagation();const f=S.fixes.find(x=>x.id===t.dataset.pt);if(f&&isTr(f.agent)){toast(trMsg(f.agent));return}if(f&&!locked()){t.disabled=true;try{await db.doc('fixes/'+f.id).update({pointage:!f.pointage})}catch(er){toast('Erreur : '+er.message)}}return}
   if(t.dataset.delp!=null){S.cfg.prestations.splice(+t.dataset.delp,1);render();return}
   if(t.dataset.e){const id=t.dataset.id;if($('#dlg').open&&t.closest('#dlg'))$('#dlg').close();({recap:()=>recapDetail(id),fix:()=>fixForm(S.fixes.find(x=>x.id===id)),abs:()=>absForm(S.abs.find(x=>x.id===id)),int:()=>intForm(S.int.find(x=>x.id===id)),agent:()=>agentForm(S.agents.find(x=>x.id===id)),site:()=>siteForm(S.sites.find(x=>x.id===id))})[t.dataset.e]();return}
+  if(t.dataset.pxv||t.dataset.pxa!=null||t.dataset.pxi!=null){ptAction(t);return}
   if(t.dataset.reset){t.dataset.reset.split(',').forEach(k=>S[k]=[]);S.q='';S.openF=null;render();return}
   const a=t.dataset.a;if(!a)return;
   if(a==='addFix')fixForm();if(a==='addAbs')absForm();if(a==='addInt')intForm();if(a==='addAgent')agentForm();if(a==='addSite')siteForm();
@@ -713,6 +821,7 @@ document.addEventListener('click',async e=>{
   if(a==='pw')pwForm();if(a==='lockNow')lockNow();
   if(a==='import')$('#fileIn').click();
   if(a==='firstMonth')createMonth(START);
+  if(a==='ptLoad')ptLoad();if(a==='ptCfg')ptCfgForm();if(a==='ptValAll')ptValAll();
   if(a==='addP'){S.cfg.prestations.push({nom:'',mode:'Horaire',forfait:''});render()}
   if(a==='saveCfg'){const ls=id=>$(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
     const cfg={contrats:ls('#tContrats'),groupes:ls('#tGroupes'),absences:ls('#tAbs'),prestations:S.cfg.prestations.filter(p=>p.nom.trim()).map(p=>({nom:p.nom.trim(),mode:p.mode,forfait:p.mode==='Forfait'?num(p.forfait):null}))};
