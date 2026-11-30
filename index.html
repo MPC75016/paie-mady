@@ -51,6 +51,7 @@ main{padding:18px max(3vw,14px) 60px}
 .mbadge{background:var(--pri);color:#fff;font-weight:700;font-size:13px;padding:5px 12px;border-radius:99px;white-space:nowrap}
 .mwarn{background:var(--warnbg);border-radius:6px;padding:10px 12px;font-size:14px;font-weight:600}
 #moisSel{border-width:2px;font-weight:600}
+.who{font-size:13px;color:var(--mut);margin-right:auto;align-self:center}
 .colreset{display:block;margin:0 0 6px auto}th.dragging{opacity:.4}th.dropl{box-shadow:inset 3px 0 0 var(--pri)}th.dropr{box-shadow:inset -3px 0 0 var(--pri)}
 .sortable{cursor:pointer;user-select:none}.sortable:hover{color:var(--slate)}.sortable::after{content:'↕';margin-left:5px;opacity:.35;font-size:11px}.sortable.asc::after{content:'▲';opacity:1;color:var(--slate)}.sortable.desc::after{content:'▼';opacity:1;color:var(--slate)}
 .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
@@ -334,7 +335,7 @@ function vParam(){
     <label style="font-weight:600;font-size:13px">Groupes de chantier<textarea id="tGroupes" rows="5">${esc(c.groupes.join('\n'))}</textarea></label><br>
     <label style="font-weight:600;font-size:13px">Types d'absence<textarea id="tAbs" rows="6">${esc(c.absences.join('\n'))}</textarea></label></div>
    <div class="card"><h3>Sauvegarde</h3><p class="mut" style="margin-top:0;font-size:14px">Télécharge toutes les données (agents, sites, listes, mois, sites fixes, absences, interventions, transferts) dans un fichier, pour les garder à l'abri ou les transférer vers une autre application.</p><button class="btn pri" data-a="backup">Télécharger une sauvegarde complète</button> <button class="btn" data-a="restore">Restaurer une sauvegarde</button></div>
-   <div class="card"><h3>Compte et synchronisation</h3><p style="margin-top:0;font-size:14px">Connectée en tant que <b id="acctMail">${esc(window.__paieMail||'')}</b>.</p><p class="mut" style="font-size:14px">Les modifications sont enregistrées sur cet ordinateur puis envoyées automatiquement en ligne. Hors connexion, elles sont gardées et envoyées au retour d'internet (voir l'indicateur en haut).</p><button class="btn pri" data-a="syncNow">Synchroniser maintenant</button> <button class="btn" data-a="logout">Se déconnecter</button></div>
+   <div class="card"><h3>Compte et synchronisation</h3><p style="margin-top:0;font-size:14px">Connectée en tant que <b id="acctMail">${esc(window.__paieMail||'')}</b>.</p><p class="mut" style="font-size:14px">Les modifications sont enregistrées sur cet ordinateur puis envoyées automatiquement en ligne. Hors connexion, elles sont gardées et envoyées au retour d'internet (voir l'indicateur en haut).</p><button class="btn pri" data-a="syncNow">Synchroniser maintenant</button> <button class="btn" data-a="journal">Journal des modifications</button> <button class="btn" data-a="logout">Se déconnecter</button></div>
    <div class="card"><h3>Agents <span class="mut" style="font:500 13px Inter">${S.agents.length}</span><button class="btn" data-a="addAgent">+ Agent</button></h3>${ag?`<div class="scroll"><table><thead><tr><th>Nom</th><th>Contrat</th></tr></thead><tbody>${ag}</tbody></table></div>`:'<p class="mut">Les agents sont créés automatiquement quand vous les saisissez dans les tableaux.</p>'}</div>
    <div class="card"><h3>Sites <span class="mut" style="font:500 13px Inter">${S.sites.length}</span><button class="btn" data-a="addSite">+ Site</button></h3>${si?`<div class="scroll"><table><thead><tr><th>Site</th><th>Groupe de chantier</th></tr></thead><tbody>${si}</tbody></table></div>`:'<p class="mut">Les sites sont créés automatiquement quand vous les saisissez.</p>'}</div>
   </div>`;
@@ -432,12 +433,28 @@ function importBackup(file){const rd=new FileReader();rd.onload=()=>{let j;try{j
    {onSave:async()=>{const pr=$('#bkProg');let n=0;for(const d of j.docs){if(!/^[a-z]+\/[^/]+$/.test(d.path)||!d.data||typeof d.data!=='object')continue;await db.doc(d.path).set(d.data);n++;if(n%25===0)pr.textContent=n+' / '+j.docs.length+'…'}toast(n+' éléments restaurés')}});
   const sb=$('#dSave');if(sb)sb.textContent='Restaurer'};rd.readAsText(file)}
 
+// ---------- historique des modifications
+const FLAB={agent:'Agent',contrat:'Contrat',groupe:'Groupe',site:'Site',horaires:'Horaires',repos:'Repos',hSem:'H/semaine',hMois:'H/mois',forfait:'Forfait',info:'Info',pointage:'Pointage',type:"Type d'absence",debut:'Début',retour:'Retour',remplacant:'Remplaçant',prest:'Prestation',mode:'Rémunération',hDebut:'Début',hFin:'Fin',nb:'Nb jours',hTot:'Total heures',hDeduire:'H. déduites',dedE:'Forfait déduit',hAjout:'H. remplaçant',mAjout:'Montant remplaçant',rForfait:'Forfait remplaçant',date:'Date',dateFin:'Date de fin',comment:'Commentaire',nom:'Nom',statut:'Statut'};
+const COLLAB={fixes:'Site fixe',absences:'Absence',interventions:'Intervention',agents:'Agent',sites:'Site',mois:'Mois',transferts:'Transfert paie',config:'Paramètres'};
+const fv=v=>v===true?'Oui':v===false?'Non':v==null||v===''?'(vide)':typeof v==='object'?'…':/^\d{4}-\d{2}-\d{2}$/.test(v)?fD(v):String(v);
+const hSum=r=>{const d=r.data||{};const c=r.coll;return c==='fixes'?`${d.agent||''} · ${d.site||''} · ${mLabel(d.mois||'')}`:c==='absences'?`${d.agent||''} · ${d.type||''} du ${fD(d.debut)}`:c==='interventions'?`${d.agent||''} · ${d.prest||''} · ${fD(d.date)}`:c==='agents'||c==='sites'?(d.nom||''):c==='mois'?mLabel(r.path.split('/')[1])+' ('+(d.statut||'')+')':c==='transferts'?`${d.agent||''} · ${mLabel(d.mois||'')}`:c==='config'?'Listes':r.path};
+const hDiff=(a,b)=>{if(!b)return'';const ks=[...new Set([...Object.keys(a||{}),...Object.keys(b||{})])].filter(k=>!['mois','ligne','heures','total','source'].includes(k)&&JSON.stringify(a?.[k])!==JSON.stringify(b?.[k]));
+  return ks.slice(0,8).map(k=>`${FLAB[k]||k} : ${fv(b[k])} → ${fv(a[k])}`).join(' · ')};
+async function showHistory(path,title){openDlg('Historique'+(title?' · '+title:''),'<div class="full" id="hist">Chargement…</div>',{ro:true});$('#dlg').classList.add('wide');
+  try{const rows=await __paieSync.history(path,path?100:200);const el=$('#hist');if(!rows.length){el.textContent='Aucune modification enregistrée pour le moment.';return}
+    el.innerHTML=`<div class="scroll"><table><thead><tr><th>Date</th><th>Par</th><th>Action</th>${path?'':'<th>Élément</th>'}<th>Détail</th></tr></thead><tbody>${rows.map((r,i)=>{const prev=rows.slice(i+1).find(x=>x.path===r.path);
+      return`<tr><td class="nw">${esc(new Date(r.changed_at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'medium'}))}</td><td><b>${esc(r.changed_email||'?')}</b></td><td><span class="chip ${r.action==='suppression'?'abs':r.action==='création'?'ok':'rep'}">${esc(r.action)}</span></td>${path?'':`<td>${esc(COLLAB[r.coll]||r.coll)} · ${esc(hSum(r))}</td>`}<td style="font-size:13px">${esc(prev?hDiff(r.data,prev.data):r.action==='création'?'':'')}</td></tr>`}).join('')}</tbody></table></div>`}
+  catch(e){$('#hist').textContent=/docs_history|relation|schema cache/i.test(e.message||'')?"L'historique n'est pas encore activé : exécutez le script audit.sql dans Supabase.":navigator.onLine?'Erreur : '+e.message:"L'historique se consulte avec une connexion internet."}}
+
 // ---------- formulaires
 const opt=(list,v)=>`<option value=""></option>`+list.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('')+(v&&!list.includes(v)?`<option selected>${esc(v)}</option>`:'');
 const F=(k,label,type,v,extra='')=>`<label${extra.includes('full')?' class="full"':''}>${label}<input name="${k}" type="${type}" value="${esc(v??'')}" ${extra.replace('full','')}></label>`;
-function openDlg(title,body,{onSave,onDel,ro,onInput}){
+function openDlg(title,body,{onSave,onDel,ro,onInput,path}){
   const d=$('#dlg'),f=$('#dform');d.classList.remove('wide');
   f.innerHTML=`<div class="dh"><h3>${esc(title)}</h3>${S.M&&S.tab!=='param'?`<span class="mbadge">${esc(mLabel(S.M))}</span>`:''}<button class="btn ghost" value="cancel" aria-label="Fermer">✕</button></div><div class="db">${body}</div><div class="df">${onDel&&!ro?'<button type="button" class="btn sp" id="dDel">Supprimer</button>':'<span class="sp"></span>'}<button class="btn" value="cancel">${ro?'Fermer':'Annuler'}</button>${ro?'':'<button type="button" class="btn pri" id="dSave">Enregistrer</button>'}</div>`;
+  if(path&&window.__paieSync){const m=__paieSync.meta(path);const df=f.querySelector('.df');if(m&&df){const w=document.createElement('span');w.className='who';
+    w.innerHTML=m.pending?`Modifié par <b>${esc(m.email)}</b> · en attente d'envoi`:m.email?`Dernière modification : <b>${esc(m.email)}</b> · ${esc(new Date(m.at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}))}`:'';
+    const hb=document.createElement('button');hb.type='button';hb.className='lnk';hb.textContent='Historique';hb.onclick=()=>showHistory(path,title);w.append(' ',hb);df.querySelector('span.sp')?.remove();df.querySelectorAll('.sp').forEach(x=>x.classList.remove('sp'));const dl=df.querySelector('#dDel');dl?dl.after(w):df.prepend(w)}}
   if(ro)f.querySelectorAll('input,select,textarea').forEach(e=>e.disabled=true);
   const val=()=>Object.fromEntries([...f.querySelectorAll('[name]')].map(e=>[e.name,e.type==='checkbox'?e.checked:e.value.trim()]));
   if(onInput){f.oninput=()=>onInput(val(),f);onInput(val(),f)}else f.oninput=null;
@@ -470,7 +487,7 @@ function fixForm(f={}){
    ${F('forfait','Forfait (€)','number',f.forfait,'step="0.01" min="0"')}<label class="check" style="align-self:end"><input type="checkbox" name="pointage"${f.pointage?' checked':''}> Pointage validé</label>
    <label class="full">Information complémentaire (heures sup, remarque…)<textarea name="info">${esc(f.info)}</textarea></label>
    ${propBox}<p class="full mut" style="margin:0;font-size:13px">Chaque ligne est reprise automatiquement les mois suivants. Les heures mensuelles se calculent depuis les heures par semaine (× 52 ÷ 12) ; vous pouvez les corriger. Les absences s'ajoutent toutes seules depuis l'onglet Absences.</p>`,
-  {ro,onDel:f.id&&(async()=>{const pr=$('#dform [name=prop]')?.checked;await db.doc('fixes/'+f.id).delete();if(pr){const n=await propagate(f.ligne||f.id,null,true);if(n)toast('Supprimé ici et sur '+n+' mois suivant(s)')}}),
+  {path:f.id&&'fixes/'+f.id,ro,onDel:f.id&&(async()=>{const pr=$('#dform [name=prop]')?.checked;await db.doc('fixes/'+f.id).delete();if(pr){const n=await propagate(f.ligne||f.id,null,true);if(n)toast('Supprimé ici et sur '+n+' mois suivant(s)')}}),
    onInput:(v,form)=>{const t=document.activeElement?.name;
      if(t==='agent'){const a=agent(v.agent);if(a?.contrat)form.contrat.value=a.contrat}
      if(t==='site'){const s=site(v.site);if(s?.groupe)form.groupe.value=s.groupe}
@@ -501,7 +518,7 @@ function absForm(a={}){
    ${F('hAjout',"Heures à ajouter à l'agent remplaçant",'number',a.hAjout??'','step="0.01" min="0"')}${F('mAjout',"Montant à ajouter à l'agent remplaçant (€)",'number',a.mAjout??'','step="0.01" min="0"')}
    <div class="full calc" id="rCalc"></div>
    <label class="full">Commentaire<textarea name="comment">${esc(a.comment)}</textarea></label>`,
-  {ro,onDel:a.id&&(async()=>{await db.doc('interventions/abs-'+a.id).delete();await db.doc('absences/'+a.id).delete()}),
+  {path:a.id&&'absences/'+a.id,ro,onDel:a.id&&(async()=>{await db.doc('interventions/abs-'+a.id).delete();await db.doc('absences/'+a.id).delete()}),
    onInput:(v,form)=>{const t=document.activeElement?.name;
      if(t==='agent'&&!v.site){const fx=S.fixes.find(x=>norm(x.agent)===norm(v.agent));if(fx)form.site.value=fx.site}
      if((t==='debut'||t==='retour'||t==='agent'||t==='site')&&v.debut&&!a.nb){const fx=S.fixes.find(x=>norm(x.agent)===norm(v.agent)&&norm(x.site)===norm(v.site));
@@ -554,7 +571,7 @@ function intForm(i={}){
    <div class="full" id="iF" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">${F('forfait','Forfait unitaire (€)','number',i.forfait,'step="0.01"')}${F('nbF','Quantité','number',i.nb||1,'step="1" min="1"')}</div>
    <div class="full calc" id="iCalc"></div>
    <label class="full">Commentaire<textarea name="comment">${esc(i.comment)}</textarea></label>`,
-  {ro,onDel:i.id&&(()=>db.doc('interventions/'+i.id).delete()),
+  {path:i.id&&'interventions/'+i.id,ro,onDel:i.id&&(()=>db.doc('interventions/'+i.id).delete()),
    onInput:(v,form)=>{const p=prest(v.prest);const t=document.activeElement?.name;
      if((t==='date'||t==='dateFin')&&v.date&&v.dateFin&&v.dateFin>=v.date){const n=toDay(v.dateFin)-toDay(v.date)+1;form.nb.value=n;form.nbF.value=n}
      const w=form.querySelector('#iWarn');const wm=v.date&&v.date.slice(0,7)!==S.M;const wf=v.dateFin&&v.date&&v.dateFin<v.date;
@@ -578,9 +595,9 @@ function intForm(i={}){
      toast(doc.mois!==S.M?'Enregistré dans '+mLabel(doc.mois):'Enregistré')}});
 }
 function agentForm(a={}){openDlg(a.id?"Fiche agent":'Nouvel agent',`${F('nom','Nom et prénom','text',a.nom,'class="full"')}<label class="full">Type de contrat<select name="contrat">${opt(S.cfg.contrats,a.contrat)}</select></label>`,
-  {onDel:a.id&&(()=>db.doc('agents/'+a.id).delete()),onSave:async v=>{if(!v.nom)return false;await(a.id?db.doc('agents/'+a.id).set({nom:v.nom,contrat:v.contrat}):db.collection('agents').add(v));toast('Enregistré')}})}
+  {path:a.id&&'agents/'+a.id,onDel:a.id&&(()=>db.doc('agents/'+a.id).delete()),onSave:async v=>{if(!v.nom)return false;await(a.id?db.doc('agents/'+a.id).set({nom:v.nom,contrat:v.contrat}):db.collection('agents').add(v));toast('Enregistré')}})}
 function siteForm(s={}){openDlg(s.id?'Fiche site':'Nouveau site',`${F('nom','Nom du site','text',s.nom)}<label>Groupe de chantier<select name="groupe">${opt(S.cfg.groupes,s.groupe)}</select></label>`,
-  {onDel:s.id&&(()=>db.doc('sites/'+s.id).delete()),onSave:async v=>{if(!v.nom)return false;await(s.id?db.doc('sites/'+s.id).set(v):db.collection('sites').add(v));toast('Enregistré')}})}
+  {path:s.id&&'sites/'+s.id,onDel:s.id&&(()=>db.doc('sites/'+s.id).delete()),onSave:async v=>{if(!v.nom)return false;await(s.id?db.doc('sites/'+s.id).set(v):db.collection('sites').add(v));toast('Enregistré')}})}
 
 // ---------- mois
 async function createMonth(id,keepInfo){
@@ -690,6 +707,7 @@ document.addEventListener('click',async e=>{
   if(a==='addFix')fixForm();if(a==='addAbs')absForm();if(a==='addInt')intForm();if(a==='addAgent')agentForm();if(a==='addSite')siteForm();
   if(a==='resetR'){['rG','rS','rA','rC','rP','rX','rT'].forEach(k=>S[k]=[]);S.q='';S.openF=null;render()}
   if(a==='resetF'){['grp','fA','fS','fC','fP','fX'].forEach(k=>S[k]=[]);S.q='';S.openF=null;render()}
+  if(a==='journal')showHistory(null,'');
   if(a==='syncNow'){window.__paieSync?.pull().then(()=>window.__paieSync.flush());toast('Synchronisation lancée')}
   if(a==='backup')exportBackup();if(a==='restore')$('#bkIn').click();
   if(a==='pw')pwForm();if(a==='lockNow')lockNow();

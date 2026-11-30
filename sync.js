@@ -50,15 +50,15 @@ function status(kind,msg){const e=$('#syncSt');if(!e)return;const n=pendingCount
   e.className='chip '+(n?'rep':'ok');e.textContent=n?'Synchronisation… ('+n+')':'Synchronisé';e.title=''}
 function schedFlush(ms=300){clearTimeout(flushT);flushT=setTimeout(flush,ms);status()}
 async function flush(){if(flushing||!sb||!session||!navigator.onLine)return status();const batch=Object.values(outbox).slice(0,300);if(!batch.length)return status();
-  flushing=true;try{const{data,error}=await sb.from('docs').upsert(batch.map(({path,coll,data,deleted})=>({path,coll,data,deleted}))).select('path,updated_at');if(error)throw error;
-    const up={};(data||[]).forEach(r=>up[r.path]=r.updated_at);
-    batch.forEach(b=>{if(outbox[b.path]?.s===b.s){delete outbox[b.path];if(rows[b.path]&&up[b.path])rows[b.path].u=up[b.path]}});saveLocal();lastErr='';flushing=false;
+  flushing=true;try{const{data,error}=await sb.from('docs').upsert(batch.map(({path,coll,data,deleted})=>({path,coll,data,deleted}))).select('*');if(error)throw error;
+    const up={},em={};(data||[]).forEach(r=>{up[r.path]=r.updated_at;em[r.path]=r.updated_email||session?.user?.email||''});
+    batch.forEach(b=>{if(outbox[b.path]?.s===b.s){delete outbox[b.path];if(rows[b.path]&&up[b.path]){rows[b.path].u=up[b.path];rows[b.path].e=em[b.path]}}});saveLocal();lastErr='';flushing=false;
     if(pendingCount())return flush();status()}catch(e){flushing=false;lastErr=e.message||String(e);status('err',lastErr);flushT=setTimeout(flush,15000)}}
 function apply(r){if(!r?.path)return;if(r.updated_at>last)last=r.updated_at;if(outbox[r.path])return;const o=rows[r.path];
-  if(o&&o.u&&o.u>=r.updated_at)return;rows[r.path]={d:r.data||{},x:!!r.deleted,u:r.updated_at,v:(o?.v||0)+1};changed=true}
+  if(o&&o.u&&o.u>=r.updated_at)return;rows[r.path]={d:r.data||{},x:!!r.deleted,u:r.updated_at,e:r.updated_email||'',v:(o?.v||0)+1};changed=true}
 let changed=false;
 async function pull(){if(!sb||!session||!navigator.onLine)return;try{let more=true;while(more){
-  let q=sb.from('docs').select('path,data,deleted,updated_at').order('updated_at',{ascending:true}).limit(1000);if(last)q=q.gte('updated_at',last);
+  let q=sb.from('docs').select('*').order('updated_at',{ascending:true}).limit(1000);if(last)q=q.gte('updated_at',last);
   const{data,error}=await q;if(error)throw error;const before=last;changed=false;(data||[]).forEach(apply);more=(data||[]).length===1000&&last!==before}
   saveLocal();notify();status()}catch(e){lastErr=e.message||String(e);status('err',lastErr)}}
 let chan=null;
@@ -100,6 +100,8 @@ window.claude={use:async k=>{
   if(k==='downloads')return{save:async({filename,data})=>{const blob=data instanceof Blob?data:new Blob([data]);const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);return{status:'saved'}}};
   if(k==='desktop')return{install:{state:async()=>{await new Promise(r=>setTimeout(r,1500));return deferred?'available':'unavailable'},request:async()=>{if(deferred){deferred.prompt();await deferred.userChoice;deferred=null}}}};
   return null}};
-window.__paieSync={flush,pull,pendingCount};
+const meta=path=>{const r=rows[path];if(!r)return null;if(outbox[path])return{email:session?.user?.email||'',at:'',pending:true};return{email:r.e||'',at:r.u||''}};
+async function history(path,limit=100){if(!sb||!navigator.onLine)throw new Error('hors ligne');let q=sb.from('docs_history').select('*').order('changed_at',{ascending:false}).limit(limit);if(path)q=q.eq('path',path);const{data,error}=await q;if(error)throw error;return data||[]}
+window.__paieSync={flush,pull,pendingCount,meta,history,me:()=>session?.user?.email||''};
 document.readyState==='loading'?document.addEventListener('DOMContentLoaded',start):start();
 })();
