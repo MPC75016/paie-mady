@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paie MADY PROCLEAN</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#4d7fb3">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* COULEURS: pastel — bleu clair, gris clair
+   VOICE: calme, net, outil de bureau — chaque chiffre lisible d'un coup d'œil
+   IDEA: le registre de paie relié — un carnet à onglets où une absence se répercute partout
+   PICTURE: le tableau du mois lui-même, en grand, sous une barre de mois
+   COLOUR and TYPE: blanc, encre #121212, rouge #e3120b en accent, ardoise #2e6f8e ; Source Serif 4 + Inter
+   LAYOUT: barre haute (mois + actions), onglets, outils, tableau pleine largeur */
+:root{color-scheme:light dark;--bg:light-dark(#f3f6fa,#141c24);--ink:light-dark(#26323f,#e4ebf2);--mut:light-dark(#6a7785,#9eacba);--line:light-dark(#d8e0e9,#2b3846);--panel:light-dark(#e2ecf6,#1c2733);--red:light-dark(#7fa9d6,#8db6e0);--slate:light-dark(#3f6f9e,#9cc3ea);--pri:light-dark(#4d7fb3,#8db6e0);--prink:light-dark(#fff,#13202c);--head:light-dark(#dbe8f5,#1a2633);--card:light-dark(#fff,#18222d);--ok:light-dark(#2f7d57,#7fd4a8);--okbg:light-dark(#dff2e8,#183428);--warnbg:light-dark(#fbf1dc,#3a3218);--inbg:light-dark(#fff,#111920)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;padding:14px max(3vw,14px);background:var(--head);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+.tab-red{width:14px;height:34px;border-radius:4px;background:var(--red)}
+.brand h1{font:600 26px/1.05 "Source Serif 4",Georgia,serif;margin:0}
+.brand small{display:block;color:var(--mut);font-size:13px}
+.monthbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,input,textarea{background:var(--inbg);border:1px solid var(--line);border-radius:6px;padding:9px 10px;font-size:16px;min-height:44px}
+textarea{min-height:70px;resize:vertical;width:100%}
+select:focus,input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--slate);outline-offset:1px}
+.btn{min-height:44px;padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap}
+.btn:hover{border-color:var(--pri)}
+.btn.pri{background:var(--pri);color:var(--prink);border-color:var(--pri)}
+.btn.red{background:light-dark(#c9545a,#e08a8f);color:var(--prink);border-color:transparent}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.tabs{display:flex;gap:4px;padding:0 max(3vw,14px);background:var(--card);border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{flex:none;border:0;background:none;padding:14px 14px 12px;font-weight:600;font-size:15px;color:var(--mut);border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap;min-height:44px}
+.tabs button[aria-selected=true]{color:var(--slate);border-bottom-color:var(--pri)}
+.tabs .n{font-weight:500;color:var(--mut);font-size:12px;margin-left:4px}
+main{padding:18px max(3vw,14px) 60px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.tools h2{font:600 24px/1.1 "Source Serif 4",Georgia,serif;margin:0 auto 0 0}
+.tools input[type=search]{width:220px}
+.banner{padding:10px 14px;border-radius:6px;margin-bottom:14px;background:var(--panel);font-size:14px}
+.banner.lock{background:var(--warnbg)}
+.mbadge{background:var(--pri);color:#fff;font-weight:700;font-size:13px;padding:5px 12px;border-radius:99px;white-space:nowrap}
+.mwarn{background:var(--warnbg);border-radius:6px;padding:10px 12px;font-size:14px;font-weight:600}
+#moisSel{border-width:2px;font-weight:600}
+.colreset{display:block;margin:0 0 6px auto}th.dragging{opacity:.4}th.dropl{box-shadow:inset 3px 0 0 var(--pri)}th.dropr{box-shadow:inset -3px 0 0 var(--pri)}
+.sortable{cursor:pointer;user-select:none}.sortable:hover{color:var(--slate)}.sortable::after{content:'↕';margin-left:5px;opacity:.35;font-size:11px}.sortable.asc::after{content:'▲';opacity:1;color:var(--slate)}.sortable.desc::after{content:'▼';opacity:1;color:var(--slate)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{position:sticky;top:0;background:var(--panel);text-align:left;font-weight:600;font-size:12.5px;padding:10px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr.click{cursor:pointer}tbody tr.click:hover td{background:light-dark(#f0f5fb,#1f2b38)}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.nw{white-space:nowrap}
+tr.grp td{background:light-dark(#f2f7fc,#1a2430);font-weight:700;color:var(--slate);font-size:13px;padding-top:16px;border-bottom:2px solid var(--slate)}
+tfoot td{font-weight:700;background:var(--panel)}
+.chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--panel);margin:1px 4px 1px 0;white-space:nowrap}
+.chip.abs{background:light-dark(#f8e3e6,#3a2228);color:light-dark(#a3434f,#f0a7b1)}
+.chip.ok{background:var(--okbg);color:var(--ok)}
+tr.trl td{background:light-dark(#f1f4f7,#1a222b)!important;color:var(--mut)}tr.trl td b{color:var(--mut)}
+.trc{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}.trc input{width:20px;height:20px;min-height:0}
+.chip.rep{background:light-dark(#e1eef5,#16303d);color:var(--slate)}
+.pt{min-height:34px;min-width:58px;border-radius:99px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;font-size:13px}
+.pt.on{background:var(--okbg);color:var(--ok);border-color:var(--ok)}
+.mut{color:var(--mut)}
+.empty{padding:48px 20px;text-align:center;color:var(--mut)}
+.empty strong{display:block;color:var(--ink);font:600 22px/1.2 "Source Serif 4",serif;margin-bottom:6px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--panel);border-radius:8px;padding:12px 14px}
+.kpi b{display:block;font:600 clamp(22px,3vw,30px)/1.1 "Source Serif 4",serif}
+.kpi span{font-size:13px;color:var(--mut)}
+dialog.wide{width:min(1000px,96vw)}
+dialog{border:0;border-radius:14px;padding:0;width:min(680px,96vw);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,20,26,.5)}
+.dh{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line);background:var(--head);border-radius:14px 14px 0 0}
+.dh h3{margin:0 auto 0 0;font:600 22px/1.1 "Source Serif 4",serif}
+.db{padding:16px 20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 14px;max-height:68vh;overflow:auto}
+.db label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
+.db label.full,.db .full{grid-column:1/-1}
+.db .sec{grid-column:1/-1;font:600 16px "Source Serif 4",serif;border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+.db .calc{background:var(--panel);border-radius:6px;padding:10px 12px;font-weight:600}
+.check{flex-direction:row!important;align-items:center;gap:10px!important}
+.check input{width:22px;height:22px;min-height:0}
+.df{display:flex;gap:10px;padding:14px 20px;border-top:1px solid var(--line);flex-wrap:wrap}
+.df .sp{margin-right:auto}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--card)}
+.card h3{margin:0 0 10px;font:600 19px "Source Serif 4",serif;display:flex;align-items:center;gap:8px}
+.card h3 .btn{margin-left:auto}
+.prow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;margin-bottom:6px}
+.prow input,.prow select{min-height:40px;padding:6px 8px}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px;padding:12px;background:var(--panel);border-radius:8px}
+.ms{position:relative}.ms summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:3px;min-width:160px;max-width:240px}.ms summary::-webkit-details-marker{display:none}
+.msl{font-size:12px;font-weight:600;color:var(--mut)}.msv{display:block;background:var(--inbg);border:1px solid var(--line);border-radius:6px;padding:10px 30px 10px 10px;min-height:44px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+.msv::after{content:"▾";position:absolute;right:10px;top:10px;color:var(--mut)}.ms.act .msv{border-color:var(--pri);background:light-dark(#eaf2fb,#1d2c3b);font-weight:600}
+.msp{position:absolute;z-index:5;top:calc(100% + 4px);left:0;width:min(300px,86vw);background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px rgba(30,50,70,.18);padding:10px}
+.msp input[type=search]{width:100%;min-height:38px;margin-bottom:6px}.msa{display:flex;gap:12px;margin-bottom:6px}
+.lnk{border:0;background:none;color:var(--slate);font-weight:600;font-size:13px;cursor:pointer;padding:4px 0}
+.msl2{max-height:280px;overflow:auto;display:flex;flex-direction:column}.msl2 label{display:flex;gap:10px;align-items:center;padding:7px 4px;border-radius:6px;cursor:pointer;font-size:14px}
+.msl2 label:hover{background:var(--panel)}.msl2 input{width:18px;height:18px;min-height:0;flex:none}.flt{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--mut)}.flt select{min-width:150px;max-width:240px;color:var(--ink)}
+@media(min-width:700px){
+ body{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+ .top,.tabs{flex:none}
+ main{flex:1 1 auto;min-height:0;overflow:auto;padding-bottom:16px}
+ main.app{display:flex;flex-direction:column;overflow:hidden}
+ main.app>*{flex:none}
+ main.app>.scroll{flex:0 1 auto;min-height:160px;overflow:auto}
+ main.app>p{margin-bottom:0}
+ th{z-index:2;box-shadow:0 1px 0 var(--line)}
+ tfoot td{position:sticky;bottom:0;z-index:1;box-shadow:0 -1px 0 var(--line)}
+}
+body.locked>header,body.locked>nav,body.locked>main{visibility:hidden}
+#lockScr{display:none;position:fixed;inset:0;z-index:20;background:var(--head);place-items:center;padding:20px}
+body.locked #lockScr{display:grid}
+#lockForm{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:32px 28px;width:min(380px,100%);text-align:center;box-shadow:0 20px 50px rgba(30,50,70,.15)}
+#lockForm h2{font:600 28px/1.1 "Source Serif 4",serif;margin:0 0 6px}#lockForm input{width:100%;margin:14px 0 10px}#lockForm .btn{width:100%}
+.lerr{color:light-dark(#b3261e,#ff9b95);font-weight:600;min-height:1.4em;margin:10px 0 0}
+#gateScr{display:none;position:fixed;inset:0;z-index:30;background:var(--head);place-items:center;padding:20px}
+#gateForm{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:32px 28px;width:min(400px,100%);text-align:center;box-shadow:0 20px 50px rgba(30,50,70,.15)}
+#gateForm h2{font:600 28px/1.1 "Source Serif 4",serif;margin:0 0 6px}#gateForm input{width:100%;margin:8px 0}#gateForm .btn{width:100%;margin-top:8px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--slate);color:var(--prink);padding:12px 18px;border-radius:8px;font-weight:600;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:9}
+#toast.show{opacity:1}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+@media(max-width:600px){.db{grid-template-columns:minmax(0,1fr)}.tools input[type=search]{width:100%}.brand h1{font-size:22px}}
+</style>
+</head>
+<body class="locked">
+<header class="top">
+  <div class="brand"><div class="tab-red"></div><div><h1>Paie des agents</h1><small>MADY PROCLEAN · éléments de paie mensuels</small></div></div>
+  <div class="monthbar">
+    <select id="moisSel" aria-label="Mois de paie"></select>
+    <span id="moisStat" class="chip"></span>
+    <span id="syncSt" class="chip" title="État de la synchronisation">…</span>
+    <button class="btn pri" id="bNew">+ Nouveau mois</button>
+    <button class="btn" id="bLock">Clôturer le mois</button>
+    <button class="btn" id="bExport" hidden>Exporter Excel</button>
+    <button class="btn ghost" id="bLockApp" hidden title="Verrouiller l'application">Verrouiller</button>
+    <button class="btn ghost" id="bInstall" hidden>Installer l'application</button>
+  </div>
+</header>
+<nav class="tabs" role="tablist" id="tabs">
+  <button role="tab" data-t="fixes">Sites fixes<span class="n" id="nF"></span></button>
+  <button role="tab" data-t="abs">Absences &amp; remplacements<span class="n" id="nA"></span></button>
+  <button role="tab" data-t="int">Interventions<span class="n" id="nI"></span></button>
+  <button role="tab" data-t="recap">Récap paie</button>
+  <button role="tab" data-t="param">Paramètres</button>
+</nav>
+<main id="main"><div class="empty"><strong>Chargement…</strong>Connexion à la base de données.</div></main>
+<dialog id="dlg"><form method="dialog" id="dform"></form></dialog>
+<input type="file" id="fileIn" accept=".xlsx,.xls,.csv" hidden><input type="file" id="bkIn" accept=".json,application/json" hidden>
+<datalist id="dlAgents"></datalist><datalist id="dlSites"></datalist>
+<div id="lockScr"><form id="lockForm" autocomplete="off"><div class="tab-red" style="width:44px;height:8px;margin:0 auto 18px"></div><h2>Paie des agents</h2><p class="mut" id="lockMsg">Chargement…</p><input type="password" id="lockPw" placeholder="Mot de passe" aria-label="Mot de passe" hidden><button class="btn pri" id="lockBtn" hidden>Ouvrir l'application</button><p id="lockErr" class="lerr" role="alert"></p></form></div>
+<div id="gateScr"><form id="gateForm" autocomplete="on"><div class="tab-red" style="width:44px;height:8px;margin:0 auto 18px"></div><h2>Paie des agents</h2><p class="mut" id="gateMsg"></p>
+ <div id="gSetup" hidden><input id="gUrl" placeholder="https://xxxx.supabase.co" aria-label="Adresse du projet Supabase"><input id="gKey" placeholder="Clé publique (anon public)" aria-label="Clé publique"></div>
+ <div id="gLogin" hidden><input id="gEmail" type="email" placeholder="E-mail" autocomplete="username" aria-label="E-mail"><input id="gPw" type="password" placeholder="Mot de passe" autocomplete="current-password" aria-label="Mot de passe"></div>
+ <div id="gWait" hidden></div>
+ <button class="btn pri" id="gateBtn">Se connecter</button><p id="gateErr" class="lerr" role="alert"></p><button type="button" class="lnk" id="gReset" hidden>Changer de projet Supabase</button></form></div>
+<div id="toast" role="status"></div>
+<script src="sync.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isFinite(n)?n:0};
+const r2=n=>Math.round(n*100)/100;
+const fH=n=>n?r2(n).toLocaleString('fr-FR',{maximumFractionDigits:2}):'–';
+const fE=n=>n?n.toLocaleString('fr-FR',{style:'currency',currency:'EUR'}):'–';
+const fD=s=>s?s.split('-').reverse().join('/'):'';
+const mLabel=id=>{if(!id)return'';const[y,m]=id.split('-');const t=new Date(+y,+m-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});return t[0].toUpperCase()+t.slice(1)};
+const toDay=s=>{const[y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)/864e5};
+const fromDay=n=>new Date(n*864e5).toISOString().slice(0,10);
+const monthBounds=id=>{const[y,m]=id.split('-').map(Number);return[Date.UTC(y,m-1,1)/864e5,Date.UTC(y,m,0)/864e5]};
+const nextMonth=id=>{const[y,m]=id.split('-').map(Number);const d=new Date(y,m,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+const dur=(a,b)=>{if(!a||!b)return 0;const[h1,m1]=a.split(':').map(Number),[h2,m2]=b.split(':').map(Number);return(((h2*60+m2)-(h1*60+m1)+1440)%1440)/60};
+const START='2026-10';
+const MCOL=['#4a74b8','#b0547e','#3f8a55','#a87a2a','#6f58a8','#2f8a83','#b8603e','#7a8a2a','#4d7d9e','#a5683a','#4d7fb3','#8a5a9a'];
+const MHEAD=['#dbe6f7','#f5dde8','#dcf0e0','#f7ecd6','#e6def5','#d8f0ee','#fbe1d6','#eef3d4','#dfe9f2','#f5e3d3','#dbe8f5','#ecdff0'];
+function monthTheme(){const r=document.documentElement.style;if(!S.M){['--pri','--head','--red'].forEach(k=>r.removeProperty(k));return}const i=+S.M.slice(5,7)-1;const c=MCOL[i];
+  r.setProperty('--pri',`light-dark(${c},color-mix(in srgb,${c} 55%,white))`);r.setProperty('--red',`light-dark(${c},color-mix(in srgb,${c} 55%,white))`);
+  r.setProperty('--head',`light-dark(${MHEAD[i]},color-mix(in srgb,${c} 28%,#141c24))`);r.setProperty('--slate',`light-dark(color-mix(in srgb,${c} 85%,black),color-mix(in srgb,${c} 45%,white))`)}
+const norm=s=>String(s||'').trim().toLowerCase();
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),3200)};
+
+const S={sort:{},tr:{},agents:[],sites:[],moisList:[],fixes:[],abs:[],int:[],cfg:{contrats:[],groupes:[],absences:[],prestations:[]},M:null,tab:'fixes',q:'',grp:[],fA:[],fS:[],fC:[],fP:[],fX:[],rG:[],rS:[],rA:[],rC:[],rP:[],rX:[],rT:[],aG:[],aS:[],aA:[],aT:[],aR:[],aX:[],iG:[],iS:[],iA:[],iP:[],iM:[],iX:[],openF:null,ready:{}};
+let db=null,downloads=null,unF=null,unI=null,unT=null;
+
+const slug=s=>norm(s).normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'x';
+const trId=n=>S.M+'__'+slug(n);
+const isTr=n=>!!(n&&S.tr[norm(n)]);
+const trMsg=n=>`${n} est transféré(e) pour la paie de ${mLabel(S.M)} : ligne verrouillée. Décochez « Transféré pour paie » dans le récap pour modifier.`;
+const locked=()=>S.moisList.find(m=>m.id===S.M)?.statut==='cloture';
+const prest=n=>S.cfg.prestations.find(p=>norm(p.nom)===norm(n));
+const agent=n=>S.agents.find(a=>norm(a.nom)===norm(n));
+const site=n=>S.sites.find(s=>norm(s.nom)===norm(n));
+const absDaysIn=(a,id)=>{if(!a.debut)return 0;const[s,e]=monthBounds(id);const st=Math.max(toDay(a.debut),s);const en=Math.min(a.retour?toDay(a.retour)-1:e,e);return Math.max(0,en-st+1)};
+const absOfMonth=()=>S.abs.filter(a=>S.M&&absDaysIn(a,S.M)>0).sort((x,y)=>x.debut<y.debut?-1:1);
+const intCalc=i=>{const p=prest(i.prest);const mode=i.mode||p?.mode||'Horaire';const nb=num(i.nb)||1;return{mode,heures:mode==='Horaire'?((i.hTot!=null&&i.hTot!=='')?r2(num(i.hTot)):r2(dur(i.hDebut,i.hFin)*nb)):0,forfait:mode==='Forfait'?((i.fTot!=null&&i.fTot!=='')?r2(num(i.fTot)):r2(num(i.forfait)*nb)):0}};
+const absDed=a=>a.hDeduire!=null&&a.hDeduire!==''?num(a.hDeduire):r2(dur(a.hDebut,a.hFin)*(num(a.nb)||1));
+const absTotDays=a=>a.retour?Math.max(1,toDay(a.retour)-toDay(a.debut)):null;
+const absDedIn=(a,id)=>{const d=absDed(a);if(!d)return 0;const t=absTotDays(a);if(!t)return a.mois===id?d:0;return r2(d*absDaysIn(a,id)/t)};
+const absDedE=a=>{if(a.dedE!=null&&a.dedE!=='')return num(a.dedE);const p=prest(a.prest);const m=a.rMode||p?.mode;const f=a.rForfait!=null&&a.rForfait!==''?num(a.rForfait):num(p?.forfait);return a.remplacant&&m==='Forfait'?r2(f*(num(a.nb)||1)):0};
+const absDedEIn=(a,id)=>{const d=absDedE(a);if(!d)return 0;const t=absTotDays(a);if(!t)return a.mois===id?d:0;return r2(d*absDaysIn(a,id)/t)};
+const autoDedE=(v,form)=>{const nb=num(form.nb.value)||1;if(v.remplacant&&form.rMode.value==='Forfait'&&num(form.rForfait.value))return r2(num(form.rForfait.value)*nb);
+  const fx=S.fixes.find(x=>norm(x.agent)===norm(v.agent)&&norm(x.site)===norm(v.site));return fx&&num(fx.forfait)?r2(num(fx.forfait)/26*nb):''};
+const absRep=a=>{const p=prest(a.prest);const m=a.rMode||p?.mode;return{...a,hTot:a.hAjout,fTot:a.mAjout,hDebut:a.rDebut||a.hDebut,hFin:a.rFin||a.hFin,nb:a.rNb||a.nb,mode:m,forfait:a.rForfait!=null&&a.rForfait!==''?a.rForfait:p?.forfait}};
+const absType=t=>{t=norm(t);return t.startsWith('cong')&&t.includes('pay')?'cp':(t.includes('maladie')||t.includes('accident'))?'mal':'aut'};
+
+// ---------- rendu
+let lastView='';
+function keepScroll(fn){const m=$('#main');const v=S.tab+'|'+S.M;const same=v===lastView;lastView=v;
+  const sc=[...m.querySelectorAll('.scroll')].map(e=>[e.scrollTop,e.scrollLeft]);const mt=m.scrollTop,wt=window.scrollY;
+  fn();if(!same)return;m.scrollTop=mt;if(window.scrollY!==wt)window.scrollTo(0,wt);
+  m.querySelectorAll('.scroll').forEach((e,i)=>{if(sc[i]){e.scrollTop=sc[i][0];e.scrollLeft=sc[i][1]}})}
+function render(){keepScroll(render0)}
+function render0(){
+  const ms=$('#moisSel');
+  ms.innerHTML=S.moisList.length?S.moisList.map(m=>`<option value="${esc(m.id)}"${m.id===S.M?' selected':''}>${esc(mLabel(m.id))}</option>`).join(''):'<option>Aucun mois</option>';
+  const L=locked();
+  $('#moisStat').textContent=S.M?(L?'Clôturé':'En cours'):'';
+  $('#moisStat').className='chip '+(L?'abs':'rep');
+  $('#bLock').textContent=L?'Rouvrir le mois':'Clôturer le mois';
+  $('#bLock').disabled=!S.M;
+  $('#bExport').disabled=!S.M;
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===S.tab));
+  $('#nF').textContent=S.M?S.fixes.length:'';$('#nA').textContent=S.M?absOfMonth().length:'';$('#nI').textContent=S.M?S.int.length:'';
+  $('#dlAgents').innerHTML=S.agents.map(a=>`<option value="${esc(a.nom)}">`).join('');
+  $('#dlSites').innerHTML=S.sites.map(s=>`<option value="${esc(s.nom)}">`).join('');
+  monthTheme();$('#moisSel').style.borderColor='var(--pri)';
+  const m=$('#main');m.className=S.tab==='param'?'':'app';
+  if(S.tab==='param'){m.innerHTML=vParam();applyCols();applySort();return}
+  if(!S.M){m.innerHTML=`<div class="empty"><strong>Aucun mois de paie pour l'instant</strong>Vous venez de l'ancienne application ? Allez dans <b>Paramètres → Restaurer une sauvegarde</b> avant tout.<br>Sinon, démarrez votre premier mois puis ajoutez vos agents sur sites fixes.<br><br><button class="btn pri" data-a="firstMonth">Démarrer ${esc(mLabel(START))}</button></div>`;return}
+  const lock=L?`<div class="banner lock">Ce mois est clôturé : il est conservé dans l'historique en lecture seule. Cliquez sur « Rouvrir le mois » pour le modifier.</div>`:'';
+  m.innerHTML=lock+({fixes:vFixes,abs:vAbs,int:vInt,recap:vRecap}[S.tab])();applyCols();applySort();
+}
+const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y));
+const inF=(k,v)=>!S[k].length||S[k].includes(v||'');
+const ms=(k,label,list)=>{const v=S[k];const t=!v.length?'Tous':v.length===1?v[0]:v.length+' sélectionnés';
+  return `<details class="ms${v.length?' act':''}" data-k="${k}"${S.openF===k?' open':''}><summary><span class="msl">${label}</span><span class="msv">${esc(t||'(vide)')}</span></summary><div class="msp">${list.length>8?`<input type="search" data-msq placeholder="Chercher…" aria-label="Chercher dans ${label}">`:''}<div class="msa"><button type="button" class="lnk" data-msall="${k}">Tout cocher</button><button type="button" class="lnk" data-msnone="${k}">Tout décocher</button></div><div class="msl2">${list.map(x=>`<label><input type="checkbox" data-ms="${k}" value="${esc(x)}"${v.includes(x)?' checked':''}> ${esc(x||'(sans groupe)')}</label>`).join('')}</div></div></details>`};
+const grpFilter=()=>ms('grp','Groupe de chantier',uniq(S.cfg.groupes));
+const search=()=>`<input type="search" data-f="q" placeholder="Rechercher agent, site…" value="${esc(S.q)}">`;
+const match=(...f)=>{const q=norm(S.q);return !q||f.some(x=>norm(x).includes(q))};
+
+function fixInfos(f){
+  const chips=S.abs.filter(a=>norm(a.agent)===norm(f.agent)&&norm(a.site)===norm(f.site)&&absDaysIn(a,S.M)>0)
+    .map(a=>`<span class="chip abs">${esc(a.type)} ${esc(fD(a.debut))}${a.retour?' → retour '+esc(fD(a.retour)):' (en cours)'}${a.remplacant?' · rempl. '+esc(a.remplacant):''}${absDedIn(a,S.M)?' · −'+fH(absDedIn(a,S.M))+' h':''}${absDedEIn(a,S.M)?' · −'+fE(absDedEIn(a,S.M)):''}</span>`);
+  const rep=S.abs.filter(a=>norm(a.remplacant)===norm(f.agent)&&absDaysIn(a,S.M)>0).map(a=>`<span class="chip rep">Remplace ${esc(a.agent)} (${esc(a.site)})</span>`);
+  return chips.join('')+rep.join('')+(f.info?`<div>${esc(f.info)}</div>`:'');
+}
+
+const hasAbs=f=>S.abs.some(a=>absDaysIn(a,S.M)>0&&((norm(a.agent)===norm(f.agent)&&norm(a.site)===norm(f.site))||norm(a.remplacant)===norm(f.agent)));
+const fixFiltered=()=>S.fixes.filter(f=>inF('grp',f.groupe)&&inF('fA',f.agent)&&inF('fS',f.site)&&inF('fC',f.contrat)
+  &&inF('fP',f.pointage?'Validé':'Non validé')&&inF('fX',hasAbs(f)?'Avec absence / remplacement':'Sans absence')&&match(f.agent,f.site,f.groupe,f.horaires,f.info));
+function vFixes(){
+  const nf=[S.grp,S.fA,S.fS,S.fC,S.fP,S.fX].filter(a=>a.length).length+(S.q?1:0);
+  const filt=`<div class="filters">${ms('grp','Groupe de chantier',uniq([...S.cfg.groupes,...S.fixes.map(f=>f.groupe)]))}${ms('fS','Site',uniq(S.fixes.filter(f=>inF('grp',f.groupe)).map(f=>f.site)))}${ms('fA','Agent',uniq(S.fixes.map(f=>f.agent)))}${ms('fC','Contrat',uniq(S.fixes.map(f=>f.contrat)))}${ms('fP','Pointage',['Validé','Non validé'])}${ms('fX','Absences',['Avec absence / remplacement','Sans absence'])}${nf?'<button class="btn ghost" data-a="resetF">Effacer les filtres</button>':''}</div>`;
+  const rows=fixFiltered()
+    .sort((a,b)=>(a.groupe||'').localeCompare(b.groupe||'')||(a.site||'').localeCompare(b.site||'')||(a.agent||'').localeCompare(b.agent||''));
+  let g=null,html='';
+  for(const f of rows){
+    html+=`<tr class="click${isTr(f.agent)?' trl':''}" data-e="fix" data-id="${esc(f.id)}"><td><b>${esc(f.agent)}</b>${isTr(f.agent)?' <span class="chip ok" title="Transféré pour paie">Transféré · verrouillé</span>':''}</td><td>${esc(f.contrat)}</td><td>${esc(f.groupe)}</td><td>${esc(f.site)}</td><td>${esc(f.horaires)}</td><td>${esc(f.repos)}</td><td class="num">${fH(num(f.hSem))}</td><td class="num">${fH(num(f.hMois))}</td><td class="num">${fE(num(f.forfait))}</td><td style="min-width:220px">${fixInfos(f)}</td><td><button type="button" class="pt${f.pointage?' on':''}" data-pt="${esc(f.id)}" ${locked()||isTr(f.agent)?'disabled':''} aria-label="Pointage validé">${f.pointage?'Oui':'—'}</button></td></tr>`;
+  }
+  const ok=S.fixes.filter(f=>f.pointage).length;
+  return `<div class="tools"><h2>Sites fixes · ${esc(mLabel(S.M))}</h2>${search()}<button class="btn" data-a="import" ${locked()?'disabled':''}>Importer Excel</button><button class="btn pri" data-a="addFix" ${locked()?'disabled':''}>+ Ajouter un agent sur site</button></div>
+  ${filt}<p class="mut" style="margin:-4px 0 12px;font-size:13px">${rows.length!==S.fixes.length?`<b>${rows.length}</b> ligne(s) affichée(s) sur ${S.fixes.length} · `:''}Pointages validés : <b>${ok} / ${S.fixes.length}</b>. Les absences et remplacements saisis s'affichent automatiquement dans « Informations complémentaires ».</p>
+  ${rows.length?`<div class="scroll"><table><thead><tr><th>Agent</th><th>Contrat</th><th>Groupe</th><th>Site</th><th>Jours et horaires</th><th>Repos</th><th class="num">H / semaine</th><th class="num">H / mois</th><th class="num">Forfait</th><th>Informations complémentaires</th><th>Pointage validé</th></tr></thead><tbody>${html}</tbody></table></div>`:(S.fixes.length?`<div class="empty"><strong>Aucune ligne ne correspond aux filtres</strong><button class="btn" data-a="resetF">Effacer les filtres</button></div>`:`<div class="empty"><strong>Aucun agent sur site fixe ce mois-ci</strong>Ajoutez une ligne, ou importez votre fichier Excel actuel.</div>`)}`;
+}
+const fbar=(keys,items)=>{const n=keys.filter(k=>S[k].length).length+(S.q?1:0);return `<div class="filters">${items.join('')}${n?`<button class="btn ghost" data-reset="${keys.join(',')}">Effacer les filtres</button>`:''}</div>`};
+const gOf=s=>site(s)?.groupe||S.fixes.find(f=>f.site===s)?.groupe||'';
+const aSt=a=>[a.retour?'':'En cours (sans date de retour)',(absDedIn(a,S.M)||absDedEIn(a,S.M))?'Avec déduction':'Sans déduction'];
+function vAbs(){
+  const all=absOfMonth();const AK=['aG','aS','aA','aT','aR','aX'];
+  const rows=all.filter(a=>inF('aG',gOf(a.site))&&inF('aS',a.site)&&inF('aA',a.agent)&&inF('aT',a.type)&&inF('aR',a.remplacant||'Non remplacé')&&(!S.aX.length||S.aX.some(x=>aSt(a).includes(x)))&&match(a.agent,a.site,a.remplacant,a.type,a.comment));
+  const filt=fbar(AK,[ms('aG','Groupe de chantier',uniq(all.map(a=>gOf(a.site)))),ms('aS','Site',uniq(all.filter(a=>inF('aG',gOf(a.site))).map(a=>a.site))),ms('aA','Agent absent',uniq(all.map(a=>a.agent))),ms('aT',"Type d'absence",uniq(all.map(a=>a.type))),ms('aR','Remplacé par',uniq(all.map(a=>a.remplacant||'Non remplacé'))),ms('aX','Statut',['En cours (sans date de retour)','Avec déduction','Sans déduction'])]);
+  const cnt=rows.length!==all.length?`<b>${rows.length}</b> absence(s) affichée(s) sur ${all.length}. `:'';
+  const html=rows.map(a=>{const c=a.remplacant?intCalc(absRep(a)):null;const d=absDaysIn(a,S.M);
+    return `<tr class="click${isTr(a.agent)||isTr(a.remplacant)?' trl':''}" data-e="abs" data-id="${esc(a.id)}"><td><b>${esc(a.agent)}</b>${isTr(a.agent)||isTr(a.remplacant)?' <span class="chip ok">Transféré · verrouillé</span>':''}</td><td>${esc(a.site)}</td><td><span class="chip abs">${esc(a.type)}</span></td><td class="nw">${esc(fD(a.debut))}</td><td class="nw">${a.retour?esc(fD(a.retour)):'<span class="mut">en cours</span>'}</td><td class="num">${d}</td><td class="num">${[absDedIn(a,S.M)?'−'+fH(absDedIn(a,S.M))+' h':'',absDedEIn(a,S.M)?'−'+fE(absDedEIn(a,S.M)):''].filter(Boolean).join('<br>')||'–'}</td><td>${a.remplacant?esc(a.remplacant):'<span class="mut">Non remplacé</span>'}</td><td>${c?esc(a.prest||''):''}</td><td class="num">${c?(c.mode==='Forfait'?fE(c.forfait):fH(c.heures)+' h'):''}</td><td>${esc(a.comment)}</td></tr>`}).join('');
+  return `<div class="tools"><h2>Absences &amp; remplacements</h2>${search()}<button class="btn pri" data-a="addAbs" ${locked()?'disabled':''}>+ Déclarer une absence</button></div>
+  ${filt}<p class="mut" style="margin:-4px 0 12px;font-size:13px">${cnt}Une absence s'affiche dans la ligne « Sites fixes » de l'agent absent, et le remplacement crée automatiquement l'intervention du remplaçant (heures ou forfait).</p>
+  ${rows.length?`<div class="scroll"><table><thead><tr><th>Agent absent</th><th>Site</th><th>Type</th><th>Début</th><th>Retour</th><th class="num">Jours ce mois</th><th class="num">Déduction</th><th>Remplacé par</th><th>Prestation</th><th class="num">Heures / forfait</th><th>Commentaire</th></tr></thead><tbody>${html}</tbody></table></div>`:(all.length?`<div class="empty"><strong>Aucune absence ne correspond aux filtres</strong><button class="btn" data-reset="${AK.join(',')}">Effacer les filtres</button></div>`:`<div class="empty"><strong>Aucune absence ce mois-ci</strong>Cliquez sur « Déclarer une absence » dès qu'un agent est absent.</div>`)}`;
+}
+function vInt(){
+  const all=S.int;const IK=['iG','iS','iA','iP','iM','iX'];const md=i=>intCalc(i).mode==='Forfait'?'Au forfait':'En heures';
+  const rows=all.filter(i=>inF('iG',gOf(i.site))&&inF('iS',i.site)&&inF('iA',i.agent)&&inF('iP',i.prest)&&inF('iM',md(i))&&inF('iX',i.absenceId?'Remplacement (auto)':'Intervention saisie')&&match(i.agent,i.site,i.prest,i.comment)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  const filt=fbar(IK,[ms('iG','Groupe de chantier',uniq(all.map(i=>gOf(i.site)))),ms('iS','Site',uniq(all.filter(i=>inF('iG',gOf(i.site))).map(i=>i.site))),ms('iA','Agent',uniq(all.map(i=>i.agent))),ms('iP','Prestation',uniq(all.map(i=>i.prest))),ms('iM','Rémunération',['En heures','Au forfait']),ms('iX','Origine',['Intervention saisie','Remplacement (auto)'])]);
+  let th=0,tf=0;
+  const html=rows.map(i=>{const c=intCalc(i);th+=c.heures;tf+=c.forfait;
+    return `<tr class="click${isTr(i.agent)?' trl':''}" data-e="int" data-id="${esc(i.id)}"><td class="nw">${esc(fD(i.date))}${i.dateFin?'<br><span class="mut">→ '+esc(fD(i.dateFin))+'</span>':''}</td><td><b>${esc(i.agent)}</b>${isTr(i.agent)?' <span class="chip ok">Transféré · verrouillé</span>':''}</td><td>${esc(i.site)}</td><td>${esc(i.prest)}${i.absenceId?' <span class="chip rep">auto</span>':''}</td><td>${esc(c.mode)}</td><td class="nw">${c.mode==='Horaire'&&i.hDebut?esc(i.hDebut)+' – '+esc(i.hFin||''):''}</td><td class="num">${num(i.nb)||1}</td><td class="num">${c.mode==='Horaire'?fH(c.heures):''}</td><td class="num">${c.mode==='Forfait'?fE(c.forfait):''}</td><td>${esc(i.comment)}</td></tr>`}).join('');
+  return `<div class="tools"><h2>Interventions ponctuelles</h2>${search()}<button class="btn pri" data-a="addInt" ${locked()?'disabled':''}>+ Ajouter une intervention</button></div>
+  ${filt}${rows.length!==all.length?`<p class="mut" style="margin:-4px 0 12px;font-size:13px"><b>${rows.length}</b> intervention(s) affichée(s) sur ${all.length} — le total ne compte que celles-ci.</p>`:''}
+  ${rows.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Agent</th><th>Site</th><th>Prestation</th><th>Mode</th><th>Horaires</th><th class="num">Nb jours / fois</th><th class="num">Total heures</th><th class="num">Forfait</th><th>Commentaire</th></tr></thead><tbody>${html}</tbody><tfoot><tr><td colspan="7">${rows.length!==all.length?'Total de la sélection':'Total du mois'}</td><td class="num">${fH(th)}</td><td class="num">${fE(tf)}</td><td></td></tr></tfoot></table></div>`:(all.length?`<div class="empty"><strong>Aucune intervention ne correspond aux filtres</strong><button class="btn" data-reset="${IK.join(',')}">Effacer les filtres</button></div>`:`<div class="empty"><strong>Aucune intervention ce mois-ci</strong>Les remplacements déclarés dans « Absences » apparaissent ici automatiquement.</div>`)}`;
+}
+function recapAll(){
+  const R={};const get=n=>{const k=norm(n);return R[k]??=({agent:n,contrat:agent(n)?.contrat||'',hMois:0,ded:0,dedE:0,fFix:0,cp:0,mal:0,aut:0,hInt:0,fInt:0,lignes:0,pt:0,nInt:0,nAbs:0,sites:new Set(),grps:new Set(),infos:[]})};
+  const at=(r,s,g)=>{if(s){r.sites.add(s);const gg=g||site(s)?.groupe;if(gg)r.grps.add(gg)}};
+  S.fixes.forEach(f=>{const r=get(f.agent);at(r,f.site,f.groupe);r.contrat=f.contrat||r.contrat;r.hMois+=num(f.hMois);r.fFix+=num(f.forfait);r.lignes++;if(f.pointage)r.pt++;if(f.info)r.infos.push(f.site+' : '+f.info)});
+  absOfMonth().forEach(a=>{const r=get(a.agent);at(r,a.site);r.nAbs++;r[absType(a.type)]+=absDaysIn(a,S.M);r.ded+=absDedIn(a,S.M);r.dedE+=absDedEIn(a,S.M);r.infos.push(`${a.type} du ${fD(a.debut)}${a.retour?' (retour '+fD(a.retour)+')':' (en cours)'}`)});
+  S.int.forEach(i=>{const r=get(i.agent);at(r,i.site);r.nInt++;const c=intCalc(i);r.hInt+=c.heures;r.fInt+=c.forfait});
+  return Object.values(R).sort((a,b)=>a.agent.localeCompare(b.agent));
+}
+const ptSt=r=>!r.lignes?'Sans site fixe':r.pt===r.lignes?'Tous validés':'À valider';
+const hasAny=(k,set)=>!S[k].length||S[k].some(x=>set.has(x));
+function recapRows(){return recapAll().filter(r=>inF('rT',isTr(r.agent)?'Transféré':'Non transféré')&&hasAny('rG',r.grps)&&hasAny('rS',r.sites)&&inF('rA',r.agent)&&inF('rC',r.contrat)&&inF('rP',ptSt(r))
+  &&(!S.rX.length||S.rX.some(x=>x==='Avec absence'?r.nAbs>0:x==='Avec intervention / remplacement'?r.nInt>0:x==='Avec déduction'?(r.ded>0||r.dedE>0):x==='Avec forfait'?(r.fFix+r.fInt)>0:x==='Avec heures'?(r.hMois+r.hInt)>0:false))&&match(r.agent,...r.sites))}
+function vRecap(){
+  const all=recapAll();const rows=recapRows();
+  const nf=['rG','rS','rA','rC','rP','rX','rT'].filter(k=>S[k].length).length+(S.q?1:0);
+  const gSet=new Set(all.flatMap(r=>[...r.grps]));const sl=all.filter(r=>hasAny('rG',r.grps)).flatMap(r=>[...r.sites]).filter(s=>!S.rG.length||S.rG.includes(site(s)?.groupe||S.fixes.find(f=>f.site===s)?.groupe));
+  const filt=`<div class="filters">${ms('rG','Groupe de chantier',uniq([...gSet]))}${ms('rS','Site',uniq(sl))}${ms('rA','Agent',uniq(all.map(r=>r.agent)))}${ms('rC','Contrat',uniq(all.map(r=>r.contrat)))}${ms('rP','Pointage',['Tous validés','À valider','Sans site fixe'])}${ms('rX','Situation',['Avec absence','Avec intervention / remplacement','Avec déduction','Avec heures','Avec forfait'])}${ms('rT','Transfert paie',['Transféré','Non transféré'])}${nf?'<button class="btn ghost" data-a="resetR">Effacer les filtres</button>':''}</div>`;const T={hMois:0,ded:0,dedE:0,fFix:0,cp:0,mal:0,aut:0,hInt:0,fInt:0};
+  rows.forEach(r=>Object.keys(T).forEach(k=>T[k]+=r[k]));
+  const pend=rows.reduce((s,r)=>s+r.lignes-r.pt,0);
+  const html=rows.map(r=>`<tr class="click ${isTr(r.agent)?'trl':''}" data-e="recap" data-id="${esc(r.agent)}" title="Cliquer pour voir le détail"><td class="nw"><label class="trc"><input type="checkbox" data-tr="${esc(r.agent)}"${isTr(r.agent)?' checked':''}${locked()?' disabled':''}> ${isTr(r.agent)?'Transféré':'À transférer'}</label></td><td><b>${esc(r.agent)}</b></td><td>${esc(r.contrat)}</td><td class="num">${fH(r.hMois)}</td><td class="num">${r.ded?'−'+fH(r.ded):'–'}</td><td class="num">${fE(r.fFix)}</td><td class="num">${r.dedE?'−'+fE(r.dedE):'–'}</td><td class="num">${r.cp||'–'}</td><td class="num">${r.mal||'–'}</td><td class="num">${r.aut||'–'}</td><td class="num">${fH(r.hInt)}</td><td class="num">${fE(r.fInt)}</td><td class="num"><b>${fH(r.hMois-r.ded+r.hInt)}</b></td><td class="num"><b>${fE(r.fFix-r.dedE+r.fInt)}</b></td><td>${r.lignes?`<span class="chip ${r.pt===r.lignes?'rep':'abs'}">${r.pt}/${r.lignes}</span>`:''}</td><td style="min-width:220px;font-size:13px">${r.infos.map(esc).join('<br>')}</td></tr>`).join('');
+  return `<div class="tools"><h2>Récap paie · ${esc(mLabel(S.M))}</h2>${search()}</div>${filt}${rows.length!==all.length?`<p class="mut" style="margin:-4px 0 12px;font-size:13px"><b>${rows.length}</b> agent(s) affiché(s) sur ${all.length} — totaux et export Excel limités à cette sélection.</p>`:''}
+  <div class="kpis"><div class="kpi"><b>${rows.length}</b><span>agents à payer</span></div><div class="kpi"><b>${fH(T.hMois-T.ded+T.hInt)}</b><span>heures à payer (fixes − absences + interventions)</span></div><div class="kpi"><b>${fE(T.fFix-T.dedE+T.fInt)}</b><span>forfaits à payer (fixes − absences + interventions)</span></div><div class="kpi"><b>${rows.filter(r=>isTr(r.agent)).length} / ${rows.length}</b><span>agents transférés pour paie</span></div><div class="kpi"><b>${pend}</b><span>pointage(s) encore à valider</span></div></div>
+  ${rows.length?`<div class="scroll"><table><thead><tr><th>Transféré pour paie</th><th>Agent</th><th>Contrat</th><th class="num">H. mensuelles fixes</th><th class="num">H. absence déduites</th><th class="num">Forfaits fixes</th><th class="num">Déduction forfait absences</th><th class="num">J. congés payés</th><th class="num">J. maladie / AT</th><th class="num">J. autres abs.</th><th class="num">H. interventions &amp; rempl.</th><th class="num">Forfaits interv.</th><th class="num">Total heures à payer</th><th class="num">Total forfaits</th><th>Pointage</th><th>Informations</th></tr></thead><tbody>${html}</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">${fH(T.hMois)}</td><td class="num">${T.ded?'−'+fH(T.ded):'–'}</td><td class="num">${fE(T.fFix)}</td><td class="num">${T.dedE?'−'+fE(T.dedE):'–'}</td><td class="num">${T.cp||'–'}</td><td class="num">${T.mal||'–'}</td><td class="num">${T.aut||'–'}</td><td class="num">${fH(T.hInt)}</td><td class="num">${fE(T.fInt)}</td><td class="num">${fH(T.hMois-T.ded+T.hInt)}</td><td class="num">${fE(T.fFix-T.dedE+T.fInt)}</td><td colspan="2"></td></tr></tfoot></table></div><p class="mut" style="font-size:13px">Jours d'absence en jours calendaires (du début à la veille du retour), répartis sur chaque mois. Total heures = heures fixes − heures d'absence + interventions et remplacements. Total forfaits = forfaits fixes − déductions d'absence + forfaits d'intervention. Une absence sur deux mois est déduite au prorata des jours de chaque mois.</p>`:`<div class="empty"><strong>${all.length?'Aucun agent ne correspond aux filtres':'Rien à récapituler'}</strong>${all.length?'<button class="btn" data-a="resetR">Effacer les filtres</button>':'Remplissez les onglets Sites fixes, Absences et Interventions.'}</div>`}`;
+}
+function vParam(){
+  const c=S.cfg;
+  const pr=c.prestations.map((p,i)=>`<div class="prow"><input data-p="${i}" data-k="nom" value="${esc(p.nom)}" aria-label="Prestation"><select data-p="${i}" data-k="mode" aria-label="Mode"><option${p.mode==='Horaire'?' selected':''}>Horaire</option><option${p.mode==='Forfait'?' selected':''}>Forfait</option></select><input data-p="${i}" data-k="forfait" type="number" step="0.01" placeholder="€" value="${esc(p.forfait??'')}" aria-label="Montant forfait"><button type="button" class="btn ghost" data-delp="${i}" aria-label="Supprimer">✕</button></div>`).join('');
+  const ag=S.agents.slice().sort((a,b)=>a.nom.localeCompare(b.nom)).map(a=>`<tr class="click" data-e="agent" data-id="${esc(a.id)}"><td><b>${esc(a.nom)}</b></td><td>${esc(a.contrat)}</td></tr>`).join('');
+  const si=S.sites.slice().sort((a,b)=>(a.groupe||'').localeCompare(b.groupe||'')||a.nom.localeCompare(b.nom)).map(s=>`<tr class="click" data-e="site" data-id="${esc(s.id)}"><td><b>${esc(s.nom)}</b></td><td>${esc(s.groupe)}</td></tr>`).join('');
+  return `<div class="tools"><h2>Paramètres</h2><button class="btn pri" data-a="saveCfg">Enregistrer les listes</button></div>
+  <div class="grid2">
+   <div class="card"><h3>Prestations</h3><p class="mut" style="font-size:13px;margin-top:0">« Forfait » : le montant s'affiche seul. « Horaire » : on saisit les heures.</p><div class="prow mut" style="font-size:12px"><span>Nom</span><span>Mode</span><span>Forfait (€)</span><span></span></div><div id="prows">${pr}</div><button type="button" class="btn" data-a="addP">+ Prestation</button></div>
+   <div class="card"><h3>Listes déroulantes</h3>
+    <label style="font-weight:600;font-size:13px">Types de contrat (un par ligne)<textarea id="tContrats" rows="5">${esc(c.contrats.join('\n'))}</textarea></label><br>
+    <label style="font-weight:600;font-size:13px">Groupes de chantier<textarea id="tGroupes" rows="5">${esc(c.groupes.join('\n'))}</textarea></label><br>
+    <label style="font-weight:600;font-size:13px">Types d'absence<textarea id="tAbs" rows="6">${esc(c.absences.join('\n'))}</textarea></label></div>
+   <div class="card"><h3>Sauvegarde</h3><p class="mut" style="margin-top:0;font-size:14px">Télécharge toutes les données (agents, sites, listes, mois, sites fixes, absences, interventions, transferts) dans un fichier, pour les garder à l'abri ou les transférer vers une autre application.</p><button class="btn pri" data-a="backup">Télécharger une sauvegarde complète</button> <button class="btn" data-a="restore">Restaurer une sauvegarde</button></div>
+   <div class="card"><h3>Compte et synchronisation</h3><p style="margin-top:0;font-size:14px">Connectée en tant que <b id="acctMail">${esc(window.__paieMail||'')}</b>.</p><p class="mut" style="font-size:14px">Les modifications sont enregistrées sur cet ordinateur puis envoyées automatiquement en ligne. Hors connexion, elles sont gardées et envoyées au retour d'internet (voir l'indicateur en haut).</p><button class="btn pri" data-a="syncNow">Synchroniser maintenant</button> <button class="btn" data-a="logout">Se déconnecter</button></div>
+   <div class="card"><h3>Agents <span class="mut" style="font:500 13px Inter">${S.agents.length}</span><button class="btn" data-a="addAgent">+ Agent</button></h3>${ag?`<div class="scroll"><table><thead><tr><th>Nom</th><th>Contrat</th></tr></thead><tbody>${ag}</tbody></table></div>`:'<p class="mut">Les agents sont créés automatiquement quand vous les saisissez dans les tableaux.</p>'}</div>
+   <div class="card"><h3>Sites <span class="mut" style="font:500 13px Inter">${S.sites.length}</span><button class="btn" data-a="addSite">+ Site</button></h3>${si?`<div class="scroll"><table><thead><tr><th>Site</th><th>Groupe de chantier</th></tr></thead><tbody>${si}</tbody></table></div>`:'<p class="mut">Les sites sont créés automatiquement quand vous les saisissez.</p>'}</div>
+  </div>`;
+}
+
+// ---------- tri des colonnes
+const sortVal=s=>{s=(s||'').replace(/\s+/g,' ').trim();if(!s||s==='–'||s==='-')return null;
+  let m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);if(m)return +(m[3]+m[2]+m[1]);
+  const n=s.replace(/[\s\u202f\u00a0€h]/g,'').replace('−','-').replace(',','.');if(/^-?\d+(\.\d+)?$/.test(n))return parseFloat(n);return s.toLowerCase()};
+function applySort(){document.querySelectorAll('#main table').forEach((tb,ti)=>{
+  const key=S.tab+':'+ti;const st=S.sort[key];const ths=[...tb.tHead?.rows[0]?.cells||[]];const lab=ths.map(t=>t.textContent.trim());const sc=st?lab.indexOf(st.c):-1;
+  ths.forEach((th,ci)=>{th.dataset.sk=key;th.dataset.ci=lab[ci];th.classList.add('sortable');th.draggable=true;th.title='Cliquer pour trier · glisser pour déplacer la colonne';th.classList.toggle('asc',sc===ci&&st.d===1);th.classList.toggle('desc',sc===ci&&st.d===-1);th.setAttribute('aria-sort',sc===ci?(st.d===1?'ascending':'descending'):'none')});
+  if(!st||sc<0)return;const body=tb.tBodies[0];if(!body)return;
+  const rows=[...body.rows].filter(r=>!r.classList.contains('grp'));body.querySelectorAll('tr.grp').forEach(r=>r.remove());
+  rows.map(r=>[r,sortVal(r.cells[sc]?.textContent)]).sort((a,b)=>{const x=a[1],y=b[1];if(x===y)return 0;if(x==null)return 1;if(y==null)return -1;
+    if(typeof x==='number'&&typeof y==='number')return(x-y)*st.d;return String(x).localeCompare(String(y),'fr',{numeric:true})*st.d}).forEach(([r])=>body.appendChild(r))})}
+document.addEventListener('click',e=>{const th=e.target.closest('#main th.sortable');if(!th)return;const k=th.dataset.sk,c=th.dataset.ci;const st=S.sort[k];
+  S.sort[k]=!st||st.c!==c?{c,d:1}:st.d===1?{c,d:-1}:null;render()});
+
+// ---------- ordre des colonnes (glisser-déposer)
+let colPref={},prefRef=null;
+try{colPref=JSON.parse(localStorage.getItem('paieCols')||'{}')}catch(e){}
+async function saveCols(){try{localStorage.setItem('paieCols',JSON.stringify(colPref))}catch(e){}if(prefRef)try{await prefRef.set({cols:colPref})}catch(e){}}
+function applyCols(){document.querySelectorAll('#main table').forEach((tb,ti)=>{
+  const key=S.tab+':'+ti;const hr=tb.tHead?.rows[0];if(!hr)return;const hdr=[...hr.cells].map(c=>c.textContent.trim());const ord=colPref[key];
+  if(ord){const perm=[...ord.map(l=>hdr.indexOf(l)).filter(i=>i>=0),...hdr.map((_,i)=>i).filter(i=>!ord.includes(hdr[i]))];
+    if(!perm.every((v,i)=>v===i))for(const row of [...tb.rows]){if(row.cells.length===1&&row.cells[0].colSpan>1)continue;
+      [...row.cells].forEach(c=>{if(c.colSpan>1){const n=c.colSpan;c.colSpan=1;for(let k=1;k<n;k++){const d=document.createElement(c.tagName);d.className=c.className;c.after(d)}}});
+      const cells=[...row.cells];if(cells.length!==hdr.length)continue;perm.forEach(i=>row.appendChild(cells[i]))}
+    const wrap=tb.closest('.scroll');if(wrap&&!wrap.previousElementSibling?.classList.contains('colreset')){const b=document.createElement('button');b.type='button';b.className='lnk colreset';b.dataset.colreset=key;b.textContent="Rétablir l'ordre des colonnes";wrap.before(b)}}})}
+let dragCol=null;
+document.addEventListener('dragstart',e=>{const th=e.target.closest?.('#main th.sortable');if(!th)return;dragCol={k:th.dataset.sk,l:th.dataset.ci};e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',dragCol.l)}catch(x){}th.classList.add('dragging')});
+document.addEventListener('dragover',e=>{const th=e.target.closest?.('#main th.sortable');if(!th||!dragCol||th.dataset.sk!==dragCol.k)return;e.preventDefault();document.querySelectorAll('th.dropl,th.dropr').forEach(x=>x.classList.remove('dropl','dropr'));const r=th.getBoundingClientRect();th.classList.add(e.clientX<r.left+r.width/2?'dropl':'dropr')});
+document.addEventListener('dragend',()=>{dragCol=null;document.querySelectorAll('th.dragging,th.dropl,th.dropr').forEach(x=>x.classList.remove('dragging','dropl','dropr'))});
+document.addEventListener('drop',e=>{const th=e.target.closest?.('#main th.sortable');if(!th||!dragCol||th.dataset.sk!==dragCol.k)return;e.preventDefault();
+  const labs=[...th.parentElement.cells].map(c=>c.dataset.ci);const from=dragCol.l,to=th.dataset.ci;if(from===to)return;
+  const r=th.getBoundingClientRect();const after=e.clientX>=r.left+r.width/2;const o=labs.filter(l=>l!==from);let i=o.indexOf(to)+(after?1:0);o.splice(i,0,from);
+  colPref[dragCol.k]=o;dragCol=null;render();saveCols()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-colreset]');if(!b)return;delete colPref[b.dataset.colreset];render();saveCols()});
+
+// ---------- mot de passe
+let SEC=undefined,lockTimer=null;const IDLE=30*60*1000;
+const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
+async function pwHash(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+  return b64(await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:150000,hash:'SHA-256'},k,256))}
+const ssGet=k=>{try{return sessionStorage.getItem(k)}catch(e){return null}},ssSet=(k,v)=>{try{v==null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v)}catch(e){}};
+function setLocked(on,msg){document.body.classList.toggle('locked',on);if(!on){$('#lockErr').textContent='';return}
+  const has=!!SEC?.hash;$('#lockMsg').textContent=msg||(has?'Saisissez le mot de passe pour ouvrir l\'application.':'Chargement…');
+  $('#lockPw').hidden=$('#lockBtn').hidden=!has;$('#lockPw').value='';if(has)setTimeout(()=>$('#lockPw').focus(),50);$('#dlg').open&&$('#dlg').close()}
+function checkLock(){const lb=$('#bLockApp');if(lb){lb.hidden=!SEC?.hash;lb.onclick=lockNow}if(SEC===undefined)return;if(!SEC?.hash){setLocked(false);return}setLocked(ssGet('paieOk')!==SEC.hash)}
+function lockNow(){ssSet('paieOk',null);setLocked(true)}
+function bumpIdle(){clearTimeout(lockTimer);if(SEC?.hash&&!document.body.classList.contains('locked'))lockTimer=setTimeout(()=>{lockNow();$('#lockMsg').textContent='Application verrouillée après 30 minutes sans activité.'},IDLE)}
+['click','keydown','scroll','pointermove'].forEach(ev=>document.addEventListener(ev,bumpIdle,{passive:true,capture:true}));
+$('#lockForm').onsubmit=async e=>{e.preventDefault();if(!SEC?.hash)return;const b=$('#lockBtn');b.disabled=true;
+  try{const hsh=await pwHash($('#lockPw').value,SEC.salt);if(hsh===SEC.hash){ssSet('paieOk',hsh);setLocked(false);bumpIdle()}else{$('#lockErr').textContent='Mot de passe incorrect.';$('#lockPw').select()}}catch(er){$('#lockErr').textContent='Erreur : '+er.message}b.disabled=false};
+function pwForm(){const has=!!SEC?.hash;
+  openDlg(has?'Changer le mot de passe':'Définir un mot de passe',`${has?F('cur','Mot de passe actuel','password','','class="full" autocomplete="current-password"'):''}${F('n1',has?'Nouveau mot de passe (vide = supprimer)':'Mot de passe','password','','autocomplete="new-password"')}${F('n2','Confirmer','password','','autocomplete="new-password"')}
+   <p class="full mut" style="margin:0;font-size:13px">Il sera demandé à l'ouverture de l'application, sur tous les ordinateurs et pour tous les collègues. L'application se verrouille aussi après 30 minutes sans activité. Notez-le bien : il ne peut pas être récupéré.</p>`,
+  {onSave:async v=>{if(has&&await pwHash(v.cur,SEC.salt)!==SEC.hash){toast('Mot de passe actuel incorrect');return false}
+    if(v.n1!==v.n2){toast('Les deux mots de passe ne correspondent pas');return false}
+    if(!v.n1){if(!has)return false;await db.doc('config/securite').delete();ssSet('paieOk',null);toast('Mot de passe supprimé');return}
+    if(v.n1.length<6){toast('6 caractères minimum');return false}
+    const salt=b64(crypto.getRandomValues(new Uint8Array(16)));const hsh=await pwHash(v.n1,salt);
+    ssSet('paieOk',hsh);await db.doc('config/securite').set({salt,hash:hsh,le:new Date().toISOString()});toast(has?'Mot de passe modifié':'Mot de passe activé')}})}
+
+// ---------- détail d'un agent (récap)
+function recapDetail(name){
+  const r=recapAll().find(x=>norm(x.agent)===norm(name));if(!r)return;const n=norm(name);
+  const fx=S.fixes.filter(f=>norm(f.agent)===n);
+  const ab=absOfMonth().filter(a=>norm(a.agent)===n);
+  const iv=S.int.filter(i=>norm(i.agent)===n).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  const kp=(v,l)=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
+  const tbl=(head,rows,empty)=>rows.length?`<div class="scroll full"><table><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:`<p class="full mut" style="margin:0">${empty}</p>`;
+  const body=`<div class="full kpis" style="margin:0">${kp(fH(r.hMois-r.ded+r.hInt),'heures à payer')}${kp(fE(r.fFix-r.dedE+r.fInt),'forfaits à payer')}${kp((r.cp+r.mal+r.aut)||'–',"jours d'absence")}${kp(r.lignes?r.pt+' / '+r.lignes:'–','pointages validés')}</div>
+   <div class="sec">Sites fixes <span class="mut" style="font:500 13px Inter">${fH(r.hMois)} h · ${fE(r.fFix)}</span></div>
+   ${tbl(['Site','Jours et horaires','Repos','H / mois','Forfait','Pointage','Info'],fx.map(f=>`<tr class="click" data-e="fix" data-id="${esc(f.id)}"><td><b>${esc(f.site)}</b><br><span class="mut">${esc(f.groupe)}</span></td><td>${esc(f.horaires)}</td><td>${esc(f.repos)}</td><td class="num">${fH(num(f.hMois))}</td><td class="num">${fE(num(f.forfait))}</td><td>${f.pointage?'<span class="chip ok">Oui</span>':'<span class="chip abs">À valider</span>'}</td><td>${esc(f.info)}</td></tr>`),'Aucun site fixe ce mois-ci.')}
+   <div class="sec">Absences <span class="mut" style="font:500 13px Inter">${r.ded?'−'+fH(r.ded)+' h':''} ${r.dedE?'−'+fE(r.dedE):''}</span></div>
+   ${tbl(['Type','Site','Du','Retour','Jours ce mois','Déduction','Remplacé par'],ab.map(a=>`<tr class="click" data-e="abs" data-id="${esc(a.id)}"><td><span class="chip abs">${esc(a.type)}</span></td><td>${esc(a.site)}</td><td class="nw">${esc(fD(a.debut))}</td><td class="nw">${a.retour?esc(fD(a.retour)):'en cours'}</td><td class="num">${absDaysIn(a,S.M)}</td><td class="num">${[absDedIn(a,S.M)?'−'+fH(absDedIn(a,S.M))+' h':'',absDedEIn(a,S.M)?'−'+fE(absDedEIn(a,S.M)):''].filter(Boolean).join('<br>')||'–'}</td><td>${esc(a.remplacant||'Non remplacé')}</td></tr>`),'Aucune absence ce mois-ci.')}
+   <div class="sec">Interventions et remplacements <span class="mut" style="font:500 13px Inter">${fH(r.hInt)} h · ${fE(r.fInt)} · ${iv.length} ligne(s)</span></div>
+   ${tbl(['Date','Site','Prestation','Heures','Forfait','Commentaire'],iv.map(i=>{const c=intCalc(i);return`<tr class="click" data-e="int" data-id="${esc(i.id)}"><td class="nw">${esc(fD(i.date))}${i.dateFin?'<br><span class="mut">→ '+esc(fD(i.dateFin))+'</span>':''}</td><td>${esc(i.site)}</td><td>${esc(i.prest)}${i.absenceId?' <span class="chip rep">auto</span>':''}</td><td class="num">${c.mode==='Horaire'?fH(c.heures):''}</td><td class="num">${c.mode==='Forfait'?fE(c.forfait):''}</td><td>${esc(i.comment)}</td></tr>`}),'Aucune intervention ce mois-ci.')}
+   ${isTr(r.agent)?'<p class="full banner lock" style="margin:0">Transféré pour paie : lignes verrouillées (lecture seule).</p>':'<p class="full mut" style="margin:0;font-size:13px">Cliquez sur une ligne pour la modifier.</p>'}`;
+  openDlg(`${r.agent}${r.contrat?' · '+r.contrat:''}`,body,{ro:true});$('#dlg').classList.add('wide');
+  if(downloads){const b=document.createElement('button');b.type='button';b.className='btn pri';b.textContent='Télécharger en PDF';b.onclick=()=>agentPdfSave(r.agent);$('#dform .df').appendChild(b)}
+}
+
+// ---------- sauvegarde / restauration
+const BK_COLS=['agents','sites','config','mois','fixes','absences','interventions','transferts'];
+async function backupJson(){const docs=[];for(const c of BK_COLS){const s=await db.collection(c).get();s.docs.forEach(d=>{if(c==='config'&&d.id==='securite')return;docs.push({path:c+'/'+d.id,data:d.data()})})}
+  return JSON.stringify({app:'paie-mady-proclean',version:1,exporte:new Date().toISOString(),docs})}
+async function exportBackup(){if(!downloads){toast('Téléchargement indisponible ici');return}try{const j=await backupJson();await downloads.save({filename:`Sauvegarde paie MADY PROCLEAN ${new Date().toISOString().slice(0,10)}.json`,data:j});toast('Sauvegarde enregistrée ('+JSON.parse(j).docs.length+' éléments)')}catch(e){if(e?.code!=='declined')toast('Sauvegarde impossible : '+(e?.message||e?.code))}}
+function importBackup(file){const rd=new FileReader();rd.onload=()=>{let j;try{j=JSON.parse(rd.result)}catch(e){toast('Fichier illisible');return}
+  if(j?.app!=='paie-mady-proclean'||!Array.isArray(j.docs)){toast("Ce fichier n'est pas une sauvegarde de l'application");return}
+  const cnt={};j.docs.forEach(d=>{const c=d.path.split('/')[0];cnt[c]=(cnt[c]||0)+1});
+  openDlg('Restaurer une sauvegarde',`<p class="full" style="margin:0">Sauvegarde du <b>${esc(new Date(j.exporte).toLocaleString('fr-FR'))}</b> : ${Object.entries(cnt).map(([c,n])=>esc(n+' '+c)).join(', ')}.</p><p class="full mut" style="margin:0">Les éléments de la sauvegarde sont ajoutés ou remplacent ceux qui ont le même identifiant. Rien n'est supprimé.</p><div class="full calc" id="bkProg">Prêt.</div>`,
+   {onSave:async()=>{const pr=$('#bkProg');let n=0;for(const d of j.docs){if(!/^[a-z]+\/[^/]+$/.test(d.path)||!d.data||typeof d.data!=='object')continue;await db.doc(d.path).set(d.data);n++;if(n%25===0)pr.textContent=n+' / '+j.docs.length+'…'}toast(n+' éléments restaurés')}});
+  const sb=$('#dSave');if(sb)sb.textContent='Restaurer'};rd.readAsText(file)}
+
+// ---------- formulaires
+const opt=(list,v)=>`<option value=""></option>`+list.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('')+(v&&!list.includes(v)?`<option selected>${esc(v)}</option>`:'');
+const F=(k,label,type,v,extra='')=>`<label${extra.includes('full')?' class="full"':''}>${label}<input name="${k}" type="${type}" value="${esc(v??'')}" ${extra.replace('full','')}></label>`;
+function openDlg(title,body,{onSave,onDel,ro,onInput}){
+  const d=$('#dlg'),f=$('#dform');d.classList.remove('wide');
+  f.innerHTML=`<div class="dh"><h3>${esc(title)}</h3>${S.M&&S.tab!=='param'?`<span class="mbadge">${esc(mLabel(S.M))}</span>`:''}<button class="btn ghost" value="cancel" aria-label="Fermer">✕</button></div><div class="db">${body}</div><div class="df">${onDel&&!ro?'<button type="button" class="btn sp" id="dDel">Supprimer</button>':'<span class="sp"></span>'}<button class="btn" value="cancel">${ro?'Fermer':'Annuler'}</button>${ro?'':'<button type="button" class="btn pri" id="dSave">Enregistrer</button>'}</div>`;
+  if(ro)f.querySelectorAll('input,select,textarea').forEach(e=>e.disabled=true);
+  const val=()=>Object.fromEntries([...f.querySelectorAll('[name]')].map(e=>[e.name,e.type==='checkbox'?e.checked:e.value.trim()]));
+  if(onInput){f.oninput=()=>onInput(val(),f);onInput(val(),f)}else f.oninput=null;
+  const sv=f.querySelector('#dSave');if(sv)sv.onclick=async()=>{sv.disabled=true;try{if(await onSave(val())!==false)d.close()}catch(e){toast('Erreur : '+(e?.message||e))}sv.disabled=false};
+  f.onsubmit=ev=>{if(ev.submitter?.value!=='cancel'){ev.preventDefault();if(sv&&!sv.disabled)sv.click()}};
+  const dl=f.querySelector('#dDel');if(dl)dl.onclick=async()=>{if(!dl.dataset.c){dl.dataset.c=1;dl.textContent='Confirmer la suppression';dl.classList.add('red');return}try{await onDel();d.close();toast('Supprimé')}catch(e){toast('Erreur : '+(e?.message||e))}};
+  d.showModal();
+}
+async function ensureAgent(nom,contrat){if(!nom)return;const a=agent(nom);if(!a){await db.collection('agents').add({nom,contrat:contrat||''})}else if(contrat&&a.contrat!==contrat){await db.doc('agents/'+a.id).update({contrat})}}
+async function ensureSite(nom,groupe){if(!nom)return;const s=site(nom);if(!s){await db.collection('sites').add({nom,groupe:groupe||''})}else if(groupe&&s.groupe!==groupe){await db.doc('sites/'+s.id).update({groupe})}}
+
+const laterMonths=()=>S.moisList.filter(m=>m.id>S.M&&m.statut!=='cloture').map(m=>m.id).sort();
+const CARRY=['agent','contrat','groupe','site','horaires','repos','hSem','hMois','forfait'];
+async function propagate(ligne,doc,del){let n=0;
+  for(const m of laterMonths()){const s=await db.collection('fixes').where('mois','==',m).where('ligne','==',ligne).get();
+    if(del){for(const d of s.docs){await db.doc('fixes/'+d.id).delete();n++}continue}
+    if(s.empty){await db.collection('fixes').add({...doc,mois:m,ligne,info:doc.keepInfo?doc.info:'',pointage:false});n++}
+    else for(const d of s.docs){const up={};CARRY.forEach(k=>up[k]=doc[k]);await db.doc('fixes/'+d.id).update(up);n++}}
+  return n}
+function fixForm(f={}){
+  if(f.id&&isTr(f.agent))toast(trMsg(f.agent));
+  const later=laterMonths();
+  const propBox=later.length?`<label class="check full"><input type="checkbox" name="prop" checked> Reporter aussi sur ${later.length>1?'les mois suivants déjà créés ('+later.map(mLabel).join(', ')+')':esc(mLabel(later[0]))}</label>`:'';
+  const ro=locked()||(!!f.id&&isTr(f.agent));
+  openDlg(f.id?'Modifier la ligne':'Agent sur site fixe',
+  `${F('agent',"Nom de l'agent",'text',f.agent,'list="dlAgents" required')}<label>Type de contrat<select name="contrat">${opt(S.cfg.contrats,f.contrat)}</select></label>
+   ${F('site','Nom du site','text',f.site,'list="dlSites"')}<label>Groupe de chantier<select name="groupe">${opt(S.cfg.groupes,f.groupe)}</select></label>
+   ${F('horaires','Jours et horaires de travail','text',f.horaires,'placeholder="Lun-Ven 6h-9h"')}${F('repos','Jours de repos','text',f.repos)}
+   ${F('hSem','Heures par semaine','number',f.hSem,'step="0.01" min="0"')}${F('hMois','Total heures mensuelles','number',f.hMois,'step="0.01" min="0"')}
+   ${F('forfait','Forfait (€)','number',f.forfait,'step="0.01" min="0"')}<label class="check" style="align-self:end"><input type="checkbox" name="pointage"${f.pointage?' checked':''}> Pointage validé</label>
+   <label class="full">Information complémentaire (heures sup, remarque…)<textarea name="info">${esc(f.info)}</textarea></label>
+   ${propBox}<p class="full mut" style="margin:0;font-size:13px">Chaque ligne est reprise automatiquement les mois suivants. Les heures mensuelles se calculent depuis les heures par semaine (× 52 ÷ 12) ; vous pouvez les corriger. Les absences s'ajoutent toutes seules depuis l'onglet Absences.</p>`,
+  {ro,onDel:f.id&&(async()=>{const pr=$('#dform [name=prop]')?.checked;await db.doc('fixes/'+f.id).delete();if(pr){const n=await propagate(f.ligne||f.id,null,true);if(n)toast('Supprimé ici et sur '+n+' mois suivant(s)')}}),
+   onInput:(v,form)=>{const t=document.activeElement?.name;
+     if(t==='agent'){const a=agent(v.agent);if(a?.contrat)form.contrat.value=a.contrat}
+     if(t==='site'){const s=site(v.site);if(s?.groupe)form.groupe.value=s.groupe}
+     if(t==='hSem')form.hMois.value=v.hSem?r2(num(v.hSem)*52/12):''},
+   onSave:async v=>{if(!v.agent){toast("Le nom de l'agent est obligatoire");return false}
+     if(isTr(v.agent)){toast(trMsg(v.agent));return false}
+     const {prop,...rest}=v;const ref=f.id?db.doc('fixes/'+f.id):db.collection('fixes').doc();const ligne=f.ligne||ref.id;
+     const doc={...rest,hSem:num(v.hSem),hMois:num(v.hMois),forfait:num(v.forfait),mois:S.M,ligne};
+     await ensureAgent(v.agent,v.contrat);await ensureSite(v.site,v.groupe);
+     await ref.set(doc);
+     const n=prop?await propagate(ligne,doc):0;toast(n?`Enregistré et reporté sur ${n} mois suivant(s)`:'Enregistré')}});
+}
+function absForm(a={}){
+  const trL=!!a.id&&(isTr(a.agent)||isTr(a.remplacant));if(trL)toast(trMsg(isTr(a.agent)?a.agent:a.remplacant));const ro=locked()||trL;
+  const defP=a.prest||S.cfg.prestations.find(p=>norm(p.nom).includes('remplacement'))?.nom||'';
+  openDlg(a.id?"Modifier l'absence":'Déclarer une absence',
+  `${F('agent','Agent absent','text',a.agent,'list="dlAgents"')}${F('site','Site','text',a.site,'list="dlSites"')}
+   <label class="full">Type d'absence<select name="type">${opt(S.cfg.absences,a.type)}</select></label>
+   ${F('debut',"Date de début",'date',a.debut)}${F('retour','Date de retour (vide si inconnue)','date',a.retour)}
+   <div class="sec">Heures d'absence (déduction pour l'agent absent)</div>
+   <div class="full" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${F('hDebut','Heure de début du poste','time',a.hDebut)}${F('hFin','Heure de fin du poste','time',a.hFin)}${F('nb','Nb de jours de travail manqués','number',a.nb,'step="1" min="1"')}</div>
+   ${F('hDeduire',"Heures à déduire à l'agent absent",'number',a.hDeduire??'','step="0.01" min="0"')}${F('dedE',"Montant de forfait à déduire (€)",'number',a.dedE??'','step="0.01" min="0"')}
+   <p class="full mut" style="margin:0;font-size:13px">Calculés automatiquement et modifiables : heures = durée du poste × nb de jours ; montant = même montant que le forfait du remplaçant, ou à défaut forfait mensuel de l'agent ÷ 26 jours × nb de jours. Mettre 0 si rien à déduire.</p>
+   <div class="sec">Remplacement</div>
+   ${F('remplacant','Remplacé par','text',a.remplacant,'list="dlAgents" placeholder="Laisser vide si non remplacé"')}<label>Prestation du remplaçant<select name="prest">${opt(S.cfg.prestations.map(p=>p.nom),defP)}</select></label>
+   <label>Rémunération<select name="rMode"><option value="Horaire"${(a.rMode||prest(defP)?.mode||'Horaire')==='Horaire'?' selected':''}>En heures</option><option value="Forfait"${(a.rMode||prest(defP)?.mode||'Horaire')==='Forfait'?' selected':''}>Au forfait</option></select></label>${F('rForfait','Forfait du remplaçant par jour (€)','number',a.rForfait??(prest(defP)?.mode==='Forfait'?r2(num(prest(defP)?.forfait)):''),'step="0.01" min="0"')}
+   <div class="full" id="rHrs" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${F('rDebut','Heure de début du remplaçant','time',a.rDebut||a.hDebut)}${F('rFin','Heure de fin du remplaçant','time',a.rFin||a.hFin)}${F('rNb','Nb de jours remplacés','number',a.rNb||a.nb,'step="1" min="1"')}</div>
+   ${F('hAjout',"Heures à ajouter à l'agent remplaçant",'number',a.hAjout??'','step="0.01" min="0"')}${F('mAjout',"Montant à ajouter à l'agent remplaçant (€)",'number',a.mAjout??'','step="0.01" min="0"')}
+   <div class="full calc" id="rCalc"></div>
+   <label class="full">Commentaire<textarea name="comment">${esc(a.comment)}</textarea></label>`,
+  {ro,onDel:a.id&&(async()=>{await db.doc('interventions/abs-'+a.id).delete();await db.doc('absences/'+a.id).delete()}),
+   onInput:(v,form)=>{const t=document.activeElement?.name;
+     if(t==='agent'&&!v.site){const fx=S.fixes.find(x=>norm(x.agent)===norm(v.agent));if(fx)form.site.value=fx.site}
+     if((t==='debut'||t==='retour'||t==='agent'||t==='site')&&v.debut&&!a.nb){const fx=S.fixes.find(x=>norm(x.agent)===norm(v.agent)&&norm(x.site)===norm(v.site));
+       if(v.retour)form.nb.value=Math.max(1,toDay(v.retour)-toDay(v.debut));
+       const m=fx?.horaires?.match(/(\d{1,2})\s*[h:]\s*(\d{0,2})\D+(\d{1,2})\s*[h:]\s*(\d{0,2})/);
+       if(m&&!form.hDebut.value){form.hDebut.value=m[1].padStart(2,'0')+':'+(m[2]||'00').padStart(2,'0');form.hFin.value=m[3].padStart(2,'0')+':'+(m[4]||'00').padStart(2,'0')}}
+     if(t==='hDeduire')form.hDeduire.dataset.manual=1;
+     else if(!form.hDeduire.dataset.manual&&!(a.id&&a.hDeduire!=null&&t==null))form.hDeduire.value=form.hDebut.value&&form.hFin.value?r2(dur(form.hDebut.value,form.hFin.value)*(num(form.nb.value)||1)):'';
+     {const p0=prest(v.prest);if(t==='prest'&&p0){form.rMode.value=p0.mode||'Horaire';if(p0.mode==='Forfait')form.rForfait.value=r2(num(p0.forfait))}
+      if(t==='rMode'&&form.rMode.value==='Forfait'&&!form.rForfait.value&&p0?.forfait)form.rForfait.value=r2(num(p0.forfait));
+      form.rForfait.closest('label').style.display=v.remplacant&&form.rMode.value==='Forfait'?'':'none';form.rMode.closest('label').style.display=v.remplacant?'':'none'
+      if(['rDebut','rFin','rNb'].includes(t))form[t].dataset.manual=1;
+      if(['hDebut','hFin','nb'].includes(t)||t==='retour'||t==='debut'||t==='agent'||t==='site'){[['hDebut','rDebut'],['hFin','rFin'],['nb','rNb']].forEach(([s,d])=>{if(!form[d].dataset.manual)form[d].value=form[s].value})}
+      form.querySelector('#rHrs').style.display=v.remplacant?'grid':'none';
+      form.rDebut.closest('label').style.display=form.rFin.closest('label').style.display=form.rMode.value==='Forfait'?'none':'';
+      const fo=form.rMode.value==='Forfait';form.hAjout.closest('label').style.display=v.remplacant&&!fo?'':'none';form.mAjout.closest('label').style.display=v.remplacant&&fo?'':'none';
+      const init=t==null&&a.id;
+      if(t==='hAjout')form.hAjout.dataset.manual=1;else if(!form.hAjout.dataset.manual&&!(init&&a.hAjout!=null))form.hAjout.value=form.rDebut.value&&form.rFin.value?r2(dur(form.rDebut.value,form.rFin.value)*(num(form.rNb.value)||1)):'';
+      if(t==='mAjout')form.mAjout.dataset.manual=1;else if(!form.mAjout.dataset.manual&&!(init&&a.mAjout!=null))form.mAjout.value=num(form.rForfait.value)?r2(num(form.rForfait.value)*(num(form.rNb.value)||1)):''}
+     if(t==='dedE')form.dedE.dataset.manual=1;
+     else if(!form.dedE.dataset.manual&&!(a.id&&a.dedE!=null&&t==null))form.dedE.value=autoDedE(v,form);
+     const p=prest(v.prest);const has=!!v.remplacant;
+     const rm=form.rMode.value;const c=intCalc({...v,hDebut:form.rDebut.value,hFin:form.rFin.value,nb:form.rNb.value,mode:rm,forfait:form.rForfait.value,hTot:form.hAjout.value,fTot:form.mAjout.value});
+     form.querySelector('#rCalc').textContent=`Déduction agent absent : ${fH(num(form.hDeduire.value))} h et ${fE(num(form.dedE.value))}. `+(!has?'Pas de remplaçant : aucune intervention créée.':!p?'Choisissez la prestation du remplaçant.':rm==='Forfait'?`À ajouter au remplaçant : ${fE(c.forfait)} (ajouté dans Interventions).`:`À ajouter au remplaçant : ${fH(c.heures)} h (ajoutées dans Interventions).`)},
+   onSave:async v=>{if(isTr(v.agent)||isTr(v.remplacant)){toast(trMsg(isTr(v.agent)?v.agent:v.remplacant));return false}
+     if(!v.agent||!v.debut||!v.type){toast("Agent, type d'absence et date de début sont obligatoires");return false}
+     if(v.retour&&v.retour<=v.debut){toast('La date de retour doit être après la date de début');return false}
+     if(v.remplacant&&v.rMode==='Horaire'&&(!v.rDebut||!v.rFin)&&v.hAjout===''){toast('Renseignez les heures du remplaçant');return false}
+     if(v.remplacant&&v.rMode==='Forfait'&&!num(v.rForfait)&&v.mAjout===''){toast('Indiquez le forfait du remplaçant');return false}
+     const mois=v.debut.slice(0,7);const ref=a.id?db.doc('absences/'+a.id):db.collection('absences').doc();
+     const p=prest(v.prest);
+     await ensureAgent(v.agent);await ensureSite(v.site);
+     await ref.set({...v,nb:num(v.nb)||1,hDeduire:v.hDeduire===''?r2(dur(v.hDebut,v.hFin)*(num(v.nb)||1)):num(v.hDeduire),dedE:num(v.dedE),rForfait:num(v.rForfait),rNb:num(v.rNb)||num(v.nb)||1,hAjout:v.rMode==='Horaire'&&v.hAjout!==''?num(v.hAjout):null,mAjout:v.rMode==='Forfait'&&v.mAjout!==''?num(v.mAjout):null,mois});
+     const iref=db.doc('interventions/abs-'+ref.id);
+     if(v.remplacant&&p){await ensureAgent(v.remplacant);
+       const fo=v.rMode==='Forfait';const rNb=num(v.rNb)||num(v.nb)||1;const hT=!fo&&v.hAjout!==''?num(v.hAjout):null,fT=fo&&v.mAjout!==''?num(v.mAjout):null;const c=intCalc({...v,hDebut:v.rDebut,hFin:v.rFin,nb:rNb,mode:v.rMode,forfait:v.rForfait,hTot:hT,fTot:fT});
+       await iref.set({mois,date:v.debut,dateFin:v.retour&&toDay(v.retour)-1>toDay(v.debut)?fromDay(toDay(v.retour)-1):'',agent:v.remplacant,site:v.site,prest:p.nom,mode:v.rMode,forfait:fo?num(v.rForfait):0,hDebut:fo?'':v.rDebut,hFin:fo?'':v.rFin,nb:rNb,hTot:hT,fTot:fT,heures:c.heures,total:c.forfait,absenceId:ref.id,comment:`Remplacement de ${v.agent} (${v.type})`})}
+     else await iref.delete();
+     toast(v.remplacant&&p?'Absence enregistrée · déduction et intervention du remplaçant créées':'Absence enregistrée · déduction enregistrée')}});
+}
+function intForm(i={}){
+  if(i.absenceId){const a=S.abs.find(x=>x.id===i.absenceId);if(a){toast("Ligne créée depuis une absence : modifiez l'absence");absForm(a);return}}
+  const trL=!!i.id&&isTr(i.agent);if(trL)toast(trMsg(i.agent));const ro=locked()||trL;
+  openDlg(i.id?"Modifier l'intervention":'Nouvelle intervention',
+  `${F('date','Date de début','date',i.date||(new Date().toISOString().slice(0,7)===S.M?new Date().toISOString().slice(0,10):S.M+'-01'))}${F('dateFin','Date de fin (si plusieurs jours)','date',i.dateFin)}
+   <div class="full mwarn" id="iWarn" hidden></div>
+   ${F('agent',"Nom de l'agent",'text',i.agent,'list="dlAgents"')}${F('site','Site','text',i.site,'list="dlSites"')}<label>Type de prestation<select name="prest">${opt(S.cfg.prestations.map(p=>p.nom),i.prest)}</select></label>
+   <label>Rémunération<select name="mode"><option value="Horaire"${(i.mode||prest(i.prest)?.mode||'Horaire')==='Horaire'?' selected':''}>En heures</option><option value="Forfait"${(i.mode||prest(i.prest)?.mode||'Horaire')==='Forfait'?' selected':''}>Au forfait</option></select></label>
+   <div class="full" id="iH" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">${F('hDebut','Heure de début','time',i.hDebut)}${F('hFin','Heure de fin','time',i.hFin)}${F('nb','Nb de jours / fois','number',i.nb||1,'step="1" min="1"')}${F('hTot',"Total d'heures",'number',i.hTot??'','step="0.01" min="0"')}</div>
+   <div class="full" id="iF" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">${F('forfait','Forfait unitaire (€)','number',i.forfait,'step="0.01"')}${F('nbF','Quantité','number',i.nb||1,'step="1" min="1"')}</div>
+   <div class="full calc" id="iCalc"></div>
+   <label class="full">Commentaire<textarea name="comment">${esc(i.comment)}</textarea></label>`,
+  {ro,onDel:i.id&&(()=>db.doc('interventions/'+i.id).delete()),
+   onInput:(v,form)=>{const p=prest(v.prest);const t=document.activeElement?.name;
+     if((t==='date'||t==='dateFin')&&v.date&&v.dateFin&&v.dateFin>=v.date){const n=toDay(v.dateFin)-toDay(v.date)+1;form.nb.value=n;form.nbF.value=n}
+     const w=form.querySelector('#iWarn');const wm=v.date&&v.date.slice(0,7)!==S.M;const wf=v.dateFin&&v.date&&v.dateFin<v.date;
+     w.hidden=!(wm||wf);w.textContent=wf?'La date de fin est avant la date de début.':wm?`Attention : cette date est en ${mLabel(v.date.slice(0,7))}, pas en ${mLabel(S.M)}. L'intervention sera enregistrée dans ${mLabel(v.date.slice(0,7))}.`:'';
+     if(t==='prest'&&p){form.mode.value=p.mode||'Horaire';if(p.mode==='Forfait')form.forfait.value=p.forfait??''}
+     if(t==='mode'&&form.mode.value==='Forfait'&&!form.forfait.value&&p?.forfait)form.forfait.value=p.forfait;
+     const fo=form.mode.value==='Forfait';
+     if(t==='hTot')form.hTot.dataset.manual=1;else if(!form.hTot.dataset.manual&&!(t==null&&i.id&&i.hTot!=null&&i.hTot!=='')&&form.hDebut.value&&form.hFin.value)form.hTot.value=r2(dur(form.hDebut.value,form.hFin.value)*(num(form.nb.value)||1));
+     form.querySelector('#iH').style.display=p&&!fo?'grid':'none';form.querySelector('#iF').style.display=p&&fo?'grid':'none';
+     const c=intCalc({...v,forfait:form.forfait.value,mode:form.mode.value,nb:fo?v.nbF:v.nb,hTot:form.hTot.value});
+     form.querySelector('#iCalc').textContent=!p?'Choisissez le type de prestation.':fo?`Forfait : ${fE(c.forfait)}`:`Total : ${fH(c.heures)} h`},
+   onSave:async v=>{if(isTr(v.agent)&&v.date?.slice(0,7)===S.M){toast(trMsg(v.agent));return false}
+     const p=prest(v.prest);if(!v.agent||!p||!v.date){toast('Date, agent et prestation sont obligatoires');return false}
+     const fo=v.mode==='Forfait';const nb=num(fo?v.nbF:v.nb)||1;const hT=!fo&&v.hTot!==''?num(v.hTot):null;const c=intCalc({...v,mode:v.mode,nb,hTot:hT});
+     if(fo&&!num(v.forfait)){toast('Indiquez le montant du forfait');return false}
+     if(v.dateFin&&v.dateFin<v.date){toast('La date de fin est avant la date de début');return false}
+     const doc={mois:v.date.slice(0,7),date:v.date,dateFin:v.dateFin&&v.dateFin!==v.date?v.dateFin:'',agent:v.agent,site:v.site,prest:p.nom,mode:v.mode,forfait:fo?num(v.forfait):0,hDebut:fo?'':v.hDebut,hFin:fo?'':v.hFin,nb,hTot:hT,heures:c.heures,total:c.forfait,comment:v.comment};
+     if(!fo&&(!v.hDebut||!v.hFin)&&hT==null){toast("Renseignez les heures de début et de fin, ou le total d'heures");return false}
+     await ensureAgent(v.agent);await ensureSite(v.site);
+     await (i.id?db.doc('interventions/'+i.id).set(doc):db.collection('interventions').add(doc));
+     toast(doc.mois!==S.M?'Enregistré dans '+mLabel(doc.mois):'Enregistré')}});
+}
+function agentForm(a={}){openDlg(a.id?"Fiche agent":'Nouvel agent',`${F('nom','Nom et prénom','text',a.nom,'class="full"')}<label class="full">Type de contrat<select name="contrat">${opt(S.cfg.contrats,a.contrat)}</select></label>`,
+  {onDel:a.id&&(()=>db.doc('agents/'+a.id).delete()),onSave:async v=>{if(!v.nom)return false;await(a.id?db.doc('agents/'+a.id).set({nom:v.nom,contrat:v.contrat}):db.collection('agents').add(v));toast('Enregistré')}})}
+function siteForm(s={}){openDlg(s.id?'Fiche site':'Nouveau site',`${F('nom','Nom du site','text',s.nom)}<label>Groupe de chantier<select name="groupe">${opt(S.cfg.groupes,s.groupe)}</select></label>`,
+  {onDel:s.id&&(()=>db.doc('sites/'+s.id).delete()),onSave:async v=>{if(!v.nom)return false;await(s.id?db.doc('sites/'+s.id).set(v):db.collection('sites').add(v));toast('Enregistré')}})}
+
+// ---------- mois
+async function createMonth(id,keepInfo){
+  if(S.moisList.some(m=>m.id===id)){S.M=id;subMonth();return}
+  const prev=S.moisList.filter(m=>m.id<id).map(m=>m.id).sort().pop();
+  await db.doc('mois/'+id).set({statut:'ouvert',cree:new Date().toISOString()});
+  let n=0;
+  if(prev){const snap=await db.collection('fixes').where('mois','==',prev).get();
+    for(const d of snap.docs){const x={...d.data()};const lg=x.ligne||d.id;const ex=await db.doc('fixes/'+id+'_'+lg).get();if(!ex.exists){await db.doc('fixes/'+id+'_'+lg).set({...x,mois:id,ligne:lg,info:keepInfo?(x.info||''):'',pointage:false});n++}}}
+  S.M=id;subMonth();toast(prev?`${mLabel(id)} créé : ${n} ligne(s) reprises de ${mLabel(prev)}`:`${mLabel(id)} créé`);
+}
+function newMonthDlg(){
+  const last=S.moisList.map(m=>m.id).sort().pop();const sug=last?nextMonth(last):START;
+  openDlg('Démarrer un nouveau mois',`${F('m','Mois de paie','month',sug,'class="full" min="'+START+'"')}<p class="full mut" style="margin:0">Les lignes « Sites fixes » du dernier mois${last?' ('+esc(mLabel(last))+')':''} sont reprises automatiquement (pointages remis à zéro). Les mois précédents restent consultables dans l'historique.</p><label class="check full"><input type="checkbox" name="keep"> Reprendre aussi les informations complémentaires</label>`,
+  {onSave:async v=>{if(!/^\d{4}-\d{2}$/.test(v.m)){toast('Choisissez un mois');return false}if(v.m<START){toast("L'application commence en "+mLabel(START));return false}await createMonth(v.m,v.keep)}});
+}
+
+// ---------- import / export
+function importExcel(file){
+  const rd=new FileReader();rd.onload=()=>{try{
+    const wb=XLSX.read(rd.result,{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];
+    const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''}).filter(r=>String(r[0]).trim()&&!/nom/i.test(String(r[0]))&&String(r[3]).trim());
+    if(!rows.length){toast('Aucune ligne trouvée dans la 1re feuille');return}
+    const prev=rows.slice(0,5).map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td></tr>`).join('');
+    openDlg('Importer les sites fixes',`<p class="full" style="margin:0">${rows.length} ligne(s) trouvée(s) dans « ${esc(wb.SheetNames[0])} ». Ordre des colonnes attendu : agent, contrat, groupe, site, jours et horaires, repos, heures/semaine, heures/mois, forfait, info, pointage (oui).</p><div class="full scroll"><table><thead><tr><th>Agent</th><th>Site</th><th>Horaires</th></tr></thead><tbody>${prev}</tbody></table></div><p class="full mut" style="margin:0">Les lignes seront ajoutées à ${esc(mLabel(S.M))}. Les agents et sites manquants seront créés.</p>`,
+    {onSave:async()=>{let n=0;for(const r of rows){const [ag,co,gr,si,ho,re,hs,hm,fo,inf,pt]=r.map(x=>String(x).trim());
+      await ensureAgent(ag,co);await ensureSite(si,gr);
+      {const r=db.collection('fixes').doc();await r.set({ligne:r.id,mois:S.M,agent:ag,contrat:co,groupe:gr,site:si,horaires:ho,repos:re,hSem:num(hs),hMois:num(hm)||r2(num(hs)*52/12),forfait:num(fo),info:inf,pointage:/^o/i.test(pt)})};n++}
+      toast(n+' ligne(s) importée(s)')}})}catch(e){toast("Fichier illisible : "+e.message)}};
+  rd.readAsArrayBuffer(file);
+}
+async function exportExcel(){
+  if(typeof XLSX==='undefined'){toast("Module Excel indisponible");return}
+  const wb=XLSX.utils.book_new();const add=(n,a)=>{const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map(()=>({wch:18}));XLSX.utils.book_append_sheet(wb,ws,n)};
+  add('Récap paie',[["Transféré pour paie","Agent","Contrat","H. mensuelles fixes","H. absence déduites","Forfaits fixes (€)","Déduction forfait absences (€)","J. congés payés","J. maladie/AT","J. autres absences","H. interventions & rempl.","Forfaits interventions (€)","Total heures","Total forfaits (€)","Pointage validé","Informations"],...recapRows().map(r=>[isTr(r.agent)?'Oui':'',r.agent,r.contrat,r2(r.hMois),-r2(r.ded),r2(r.fFix),-r2(r.dedE),r.cp,r.mal,r.aut,r2(r.hInt),r2(r.fInt),r2(r.hMois-r.ded+r.hInt),r2(r.fFix-r.dedE+r.fInt),r.lignes?`${r.pt}/${r.lignes}`:'',r.infos.join(' | ')])]);
+  add('Sites fixes',[["Agent","Contrat","Groupe","Site","Jours et horaires","Repos","H/semaine","H/mois","Forfait (€)","Information complémentaire","Pointage validé"],...S.fixes.map(f=>[f.agent,f.contrat,f.groupe,f.site,f.horaires,f.repos,num(f.hSem),num(f.hMois),num(f.forfait),[f.info,...S.abs.filter(a=>norm(a.agent)===norm(f.agent)&&norm(a.site)===norm(f.site)&&absDaysIn(a,S.M)>0).map(a=>`${a.type} ${fD(a.debut)}${a.retour?' → '+fD(a.retour):''}`)].filter(Boolean).join(' | '),f.pointage?'Oui':''])]);
+  add('Absences',[["Agent absent","Site","Type","Début","Retour","Jours ce mois","H. déduites","Forfait déduit (€)","Remplacé par","Prestation","Heures","Forfait (€)","Commentaire"],...absOfMonth().map(a=>{const c=a.remplacant?intCalc(absRep(a)):{heures:'',forfait:''};return[a.agent,a.site,a.type,fD(a.debut),fD(a.retour),absDaysIn(a,S.M),-absDedIn(a,S.M),-absDedEIn(a,S.M),a.remplacant,a.prest,c.heures,c.forfait,a.comment]})]);
+  add('Interventions',[["Date de début","Date de fin","Agent","Site","Prestation","Mode","Début","Fin","Nb","Total heures","Forfait (€)","Commentaire"],...S.int.slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(i=>{const c=intCalc(i);return[fD(i.date),fD(i.dateFin),i.agent,i.site,i.prest,c.mode,i.hDebut,i.hFin,num(i.nb)||1,c.heures,c.forfait,i.comment]})]);
+  const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+  try{await downloads.save({filename:`Paie MADY PROCLEAN ${mLabel(S.M)}.xlsx`,data:new Uint8Array(out)});toast('Fichier Excel enregistré')}catch(e){if(e?.code!=='declined')toast("Export impossible : "+(e?.message||e?.code))}
+}
+
+// ---------- PDF du récap (générateur intégré, A4 paysage)
+const WIN={'€':128,'‚':130,'„':132,'…':133,'‘':145,'’':146,'“':147,'”':148,'–':150,'—':151,'œ':156,'Œ':140,'Ÿ':159,'−':45,'→':62};
+const pdfStr=s=>{let o='';for(const ch of String(s??'').replace(/[\u202f\u00a0]/g,' ')){let c=WIN[ch]??ch.charCodeAt(0);if(c>255)c=63;const b=String.fromCharCode(c);o+=b==='('||b===')'||b==='\\'?'\\'+b:b}return o};
+const cw=(s,sz,b)=>{let w=0;for(const ch of String(s))w+=(ch===' '?.28:/[A-Z0-9ÀÂÉÈÊÎÔÛÇÏ€%]/.test(ch)?.66:/[iljt.,:;'|!]/.test(ch)?.3:/[mw]/.test(ch)?.83:.55)*(b?1.06:1);return w*sz};
+function wrapTxt(s,width,sz,b){const out=[];for(const para of String(s??'').split('\n')){let line='';for(const w of para.split(' ')){const t=line?line+' '+w:w;if(cw(t,sz,b)<=width||!line)line=t;else{out.push(line);line=w}}out.push(line)}
+  return out.map(l=>{while(cw(l,sz,b)>width&&l.length>1)l=l.slice(0,-1);return l})}
+function buildPdf(pages){const W=842,H=595;const objs=[];const add=s=>{objs.push(s);return objs.length};
+  const f1=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'),f2=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const pagesId=objs.length+1;add('');const kids=[];
+  for(const ops of pages){const st=ops.join('\n');const c=add(`<< /Length ${st.length} >>\nstream\n${st}\nendstream`);kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${c} 0 R >>`))}
+  objs[pagesId-1]=`<< /Type /Pages /Kids [${kids.map(k=>k+' 0 R').join(' ')}] /Count ${kids.length} >>`;const cat=add(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
+  let out='%PDF-1.4\n';const off=[];objs.forEach((o,i)=>{off.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`});
+  const x=out.length;out+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+off.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objs.length+1} /Root ${cat} 0 R >>\nstartxref\n${x}\n%%EOF`;
+  const u=new Uint8Array(out.length);for(let i=0;i<out.length;i++)u[i]=out.charCodeAt(i)&255;return u}
+function agentPdf(name){
+  const r=recapAll().find(x=>norm(x.agent)===norm(name));if(!r)return null;const n=norm(name);
+  const W=842,H=595,M=28;const pages=[];let ops,y;
+  const mi=+S.M.slice(5,7)-1;const rgb=hx=>[1,3,5].map(i=>(parseInt(hx.slice(i,i+2),16)/255).toFixed(3)).join(' ');const PRI=rgb(MCOL[mi]),HEAD=rgb(MHEAD[mi]);
+  const T=(x,yy,s,sz=8,b=false,col='0.15 0.2 0.25')=>ops.push(`BT ${col} rg /${b?'F2':'F1'} ${sz} Tf ${x.toFixed(1)} ${(H-yy).toFixed(1)} Td (${pdfStr(s)}) Tj ET`);
+  const TR=(x,yy,s,sz,b)=>T(x-cw(s,sz,b),yy,s,sz,b);
+  const R=(x,yy,w,hh,col)=>ops.push(`${col} rg ${x.toFixed(1)} ${(H-yy-hh).toFixed(1)} ${w.toFixed(1)} ${hh.toFixed(1)} re f`);
+  const foot=()=>T(M,H-14,`${r.agent} · ${mLabel(S.M)} · MADY PROCLEAN · édité le ${new Date().toLocaleDateString('fr-FR')} · page ${pages.length}`,7,false,'0.45 0.5 0.55');
+  const newPage=()=>{if(ops)foot();ops=[];pages.push(ops);R(0,0,W,58,HEAD);R(M,16,5,28,PRI);T(M+12,32,'Détail paie · '+r.agent,17,true);
+    T(M+12,48,mLabel(S.M)+(r.contrat?' · contrat '+r.contrat:'')+(isTr(r.agent)?' · transféré pour paie':''),9,false,'0.3 0.35 0.4');y=74};
+  const need=hh=>{if(y+hh>H-28)newPage()};
+  const sec=(title,sub)=>{need(40);T(M,y+12,title,12,true);if(sub)T(M+cw(title,12,true)+10,y+12,sub,8,false,'0.4 0.45 0.5');y+=20};
+  const table=(cols,rows,empty)=>{const fw=W-2*M,fixed=cols.reduce((s,c)=>s+(c[1]||0),0),flex=cols.filter(c=>!c[1]).length;cols=cols.map(c=>[c[0],c[1]||(fw-fixed)/flex,c[2]]);
+    const head=()=>{R(M,y,fw,18,HEAD);let x=M;cols.forEach(([l,w,a])=>{a==='r'?TR(x+w-4,y+12,l,7.5,true):T(x+4,y+12,l,7.5,true);x+=w});y+=20};
+    if(!rows.length){need(20);T(M,y+10,empty,8.5,false,'0.4 0.45 0.5');y+=22;return}
+    need(40);head();rows.forEach((vals,ri)=>{const bold=vals.bold;const ls=vals.map((v,i)=>wrapTxt(v,cols[i][1]-8,8,bold));const k=Math.max(1,...ls.map(l=>l.length));const hh=7+k*9.5;
+      if(y+hh>H-28){newPage();head()}if(bold)R(M,y,fw,hh,HEAD);else if(ri%2)R(M,y,fw,hh,'0.965 0.975 0.985');let x=M;
+      ls.forEach((l,i)=>{const[,w,a]=cols[i];l.forEach((t,j)=>{const yy=y+12+j*9.5;a==='r'?TR(x+w-4,yy,t,8,bold):T(x+4,yy,t,8,bold)});x+=w});
+      ops.push(`0.85 0.88 0.91 RG 0.4 w ${M} ${(H-y-hh).toFixed(1)} m ${W-M} ${(H-y-hh).toFixed(1)} l S`);y+=hh});y+=14};
+  newPage();
+  // chiffres clés
+  const k=[[fH(r.hMois-r.ded+r.hInt),'heures à payer'],[fE(r.fFix-r.dedE+r.fInt),'forfaits à payer'],[String((r.cp+r.mal+r.aut)||'–'),"jours d'absence"],[r.lignes?r.pt+' / '+r.lignes:'–','pointages validés']];
+  const kw=(W-2*M-30)/4;k.forEach(([v,l],i)=>{const x=M+i*(kw+10);R(x,y,kw,44,'0.95 0.965 0.98');T(x+10,y+22,v,15,true);T(x+10,y+36,l,8,false,'0.4 0.45 0.5')});y+=58;
+  // calcul
+  const tot=(lab,v,bold)=>Object.assign([lab,v],{bold});
+  sec('Calcul');table([['Élément',0,'l'],['Heures',110,'r'],['Forfaits',120,'r']],[
+    ['Sites fixes',fH(r.hMois),fE(r.fFix)],['Absences déduites',r.ded?'-'+fH(r.ded):'–',r.dedE?'-'+fE(r.dedE):'–'],['Interventions et remplacements',fH(r.hInt),fE(r.fInt)],
+    Object.assign(['Total à payer',fH(r.hMois-r.ded+r.hInt),fE(r.fFix-r.dedE+r.fInt)],{bold:true})],'');
+  const fx=S.fixes.filter(f=>norm(f.agent)===n);
+  sec('Sites fixes',fx.length+' ligne(s)');table([['Site',150,'l'],['Jours et horaires',0,'l'],['Repos',80,'l'],['H / mois',55,'r'],['Forfait',65,'r'],['Pointage',55,'l'],['Information',0,'l']],
+    fx.map(f=>[f.site+(f.groupe?' ('+f.groupe+')':''),f.horaires||'',f.repos||'',fH(num(f.hMois)),fE(num(f.forfait)),f.pointage?'Validé':'À valider',f.info||'']),'Aucun site fixe ce mois-ci.');
+  const ab=absOfMonth().filter(a=>norm(a.agent)===n);
+  sec('Absences',ab.length+' absence(s)');table([['Type',95,'l'],['Site',140,'l'],['Du',60,'l'],['Retour',60,'l'],['Jours ce mois',62,'r'],['Heures déduites',72,'r'],['Forfait déduit',72,'r'],['Remplacé par',0,'l']],
+    ab.map(a=>[a.type||'',a.site||'',fD(a.debut),a.retour?fD(a.retour):'en cours',String(absDaysIn(a,S.M)),absDedIn(a,S.M)?'-'+fH(absDedIn(a,S.M)):'–',absDedEIn(a,S.M)?'-'+fE(absDedEIn(a,S.M)):'–',a.remplacant||'Non remplacé']),'Aucune absence ce mois-ci.');
+  const iv=S.int.filter(i=>norm(i.agent)===n).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  sec('Interventions et remplacements',iv.length+' ligne(s)');table([['Date',95,'l'],['Site',140,'l'],['Prestation',110,'l'],['Horaires',70,'l'],['Heures',50,'r'],['Forfait',65,'r'],['Commentaire',0,'l']],
+    iv.map(i=>{const c=intCalc(i);return[fD(i.date)+(i.dateFin?' -> '+fD(i.dateFin):''),i.site||'',(i.prest||'')+(i.absenceId?' (auto)':''),i.hDebut?i.hDebut+' - '+(i.hFin||''):'',c.mode==='Horaire'?fH(c.heures):'',c.mode==='Forfait'?fE(c.forfait):'',i.comment||'']}),'Aucune intervention ce mois-ci.');
+  foot();return buildPdf(pages)}
+async function agentPdfSave(name){try{const data=agentPdf(name);if(!data)return;await downloads.save({filename:`Détail paie ${name} ${mLabel(S.M)}.pdf`,data});toast('PDF enregistré')}catch(e){if(e?.code!=='declined')toast('PDF impossible : '+(e?.message||e?.code))}}
+
+// ---------- événements
+document.addEventListener('click',async e=>{
+  if(e.target.closest('.trc'))return;
+  const t=e.target.closest('button,tr.click');if(!t)return;
+  if(t.dataset.t){S.tab=t.dataset.t;render();return}
+  if(t.dataset.pt){e.stopPropagation();const f=S.fixes.find(x=>x.id===t.dataset.pt);if(f&&isTr(f.agent)){toast(trMsg(f.agent));return}if(f&&!locked()){t.disabled=true;try{await db.doc('fixes/'+f.id).update({pointage:!f.pointage})}catch(er){toast('Erreur : '+er.message)}}return}
+  if(t.dataset.delp!=null){S.cfg.prestations.splice(+t.dataset.delp,1);render();return}
+  if(t.dataset.e){const id=t.dataset.id;if($('#dlg').open&&t.closest('#dlg'))$('#dlg').close();({recap:()=>recapDetail(id),fix:()=>fixForm(S.fixes.find(x=>x.id===id)),abs:()=>absForm(S.abs.find(x=>x.id===id)),int:()=>intForm(S.int.find(x=>x.id===id)),agent:()=>agentForm(S.agents.find(x=>x.id===id)),site:()=>siteForm(S.sites.find(x=>x.id===id))})[t.dataset.e]();return}
+  if(t.dataset.reset){t.dataset.reset.split(',').forEach(k=>S[k]=[]);S.q='';S.openF=null;render();return}
+  const a=t.dataset.a;if(!a)return;
+  if(a==='addFix')fixForm();if(a==='addAbs')absForm();if(a==='addInt')intForm();if(a==='addAgent')agentForm();if(a==='addSite')siteForm();
+  if(a==='resetR'){['rG','rS','rA','rC','rP','rX','rT'].forEach(k=>S[k]=[]);S.q='';S.openF=null;render()}
+  if(a==='resetF'){['grp','fA','fS','fC','fP','fX'].forEach(k=>S[k]=[]);S.q='';S.openF=null;render()}
+  if(a==='syncNow'){window.__paieSync?.pull().then(()=>window.__paieSync.flush());toast('Synchronisation lancée')}
+  if(a==='backup')exportBackup();if(a==='restore')$('#bkIn').click();
+  if(a==='pw')pwForm();if(a==='lockNow')lockNow();
+  if(a==='import')$('#fileIn').click();
+  if(a==='firstMonth')createMonth(START);
+  if(a==='addP'){S.cfg.prestations.push({nom:'',mode:'Horaire',forfait:''});render()}
+  if(a==='saveCfg'){const ls=id=>$(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
+    const cfg={contrats:ls('#tContrats'),groupes:ls('#tGroupes'),absences:ls('#tAbs'),prestations:S.cfg.prestations.filter(p=>p.nom.trim()).map(p=>({nom:p.nom.trim(),mode:p.mode,forfait:p.mode==='Forfait'?num(p.forfait):null}))};
+    try{await db.doc('config/listes').set(cfg);toast('Paramètres enregistrés')}catch(er){toast('Erreur : '+er.message)}}
+});
+document.addEventListener('input',e=>{const t=e.target;
+  if(t.dataset.f){S[t.dataset.f]=t.value;const pos=t.selectionStart;render();const n=document.querySelector(`[data-f="${t.dataset.f}"]`);if(n&&t.dataset.f==='q'){n.focus();n.setSelectionRange(pos,pos)}}
+  if(t.dataset.p!=null){S.cfg.prestations[+t.dataset.p][t.dataset.k]=t.value}});
+document.addEventListener('change',async e=>{const t=e.target;if(t.dataset.tr!=null){const n=t.dataset.tr;
+    if(t.checked){t.disabled=true;try{await db.doc('transferts/'+trId(n)).set({mois:S.M,agent:n,le:new Date().toISOString()});toast(n+' : transféré pour paie, ligne verrouillée')}catch(er){t.checked=false;t.disabled=false;toast('Erreur : '+er.message)}}
+    else{t.checked=true;openDlg('Déverrouiller la ligne ?',`<p class="full" style="margin:0">Décocher « Transféré pour paie » pour <b>${esc(n)}</b> (${esc(mLabel(S.M))}) rendra de nouveau modifiables ses sites fixes, absences et interventions de ce mois.</p>`,{onSave:async()=>{await db.doc('transferts/'+trId(n)).delete();toast(n+' : ligne déverrouillée')}});const sb=$('#dSave');if(sb)sb.textContent='Déverrouiller'}
+    return}
+  if(!t.dataset.ms)return;const k=t.dataset.ms;
+  S[k]=t.checked?[...S[k],t.value]:S[k].filter(x=>x!==t.value);S.openF=k;const sc=t.closest('.msl2')?.scrollTop||0;render();
+  const l=document.querySelector(`details[data-k="${k}"] .msl2`);if(l)l.scrollTop=sc});
+document.addEventListener('click',e=>{const t=e.target;
+  const all=t.closest('[data-msall]'),none=t.closest('[data-msnone]');
+  if(all||none){const k=(all||none).dataset[all?'msall':'msnone'];S[k]=all?[...document.querySelectorAll(`details[data-k="${k}"] [data-ms]`)].filter(c=>c.closest('label').style.display!=='none').map(c=>c.value):[];S.openF=k;render();return}
+  const sm=t.closest('details.ms > summary');
+  if(sm){const d=sm.parentElement;S.openF=d.open?null:d.dataset.k;document.querySelectorAll('details.ms[open]').forEach(x=>{if(x!==d)x.open=false});return}
+  if(!t.closest('details.ms')&&S.openF){S.openF=null;document.querySelectorAll('details.ms[open]').forEach(x=>x.open=false)}},true);
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.msq==null)return;const q=norm(t.value);
+  t.closest('.msp').querySelectorAll('.msl2 label').forEach(l=>l.style.display=norm(l.textContent).includes(q)?'':'none')});
+$('#moisSel').onchange=e=>{S.M=e.target.value;subMonth()};
+$('#bNew').onclick=newMonthDlg;
+$('#bLock').onclick=async()=>{if(!S.M)return;const L=locked();try{await db.doc('mois/'+S.M).update({statut:L?'ouvert':'cloture'});toast(L?'Mois rouvert':'Mois clôturé et archivé')}catch(e){toast('Erreur : '+e.message)}};
+$('#bExport').onclick=exportExcel;
+$('#bkIn').onchange=e=>{const f=e.target.files[0];if(f)importBackup(f);e.target.value=''};
+$('#fileIn').onchange=e=>{const f=e.target.files[0];if(f)importExcel(f);e.target.value=''};
+
+// ---------- données
+function subMonth(){
+  unF?.();unI?.();S.fixes=[];S.int=[];render();
+  if(!S.M)return;const M=S.M;
+  unF=db.collection('fixes').where('mois','==',M).onSnapshot(s=>{if(S.M!==M)return;S.fixes=s.docs.map(d=>({id:d.id,...d.data()}));render()},err);
+  unI=db.collection('interventions').where('mois','==',M).onSnapshot(s=>{if(S.M!==M)return;S.int=s.docs.map(d=>({id:d.id,...d.data()}));render()},err);
+  unT?.();S.tr={};unT=db.collection('transferts').where('mois','==',M).onSnapshot(s=>{if(S.M!==M)return;S.tr={};s.docs.forEach(d=>{const x=d.data();S.tr[norm(x.agent)]={id:d.id,...x}});render()},err);
+}
+let autoDone=false;
+async function autoMonth(){if(autoDone||!S.moisList.length)return;autoDone=true;
+  const cur=new Date().toISOString().slice(0,7);if(S.moisList.some(m=>m.id>=cur))return;
+  try{const r=db.doc('mois/'+cur);const l=await r.acquire({holder:Math.random().toString(36).slice(2),ttlMs:120000});
+    if(!l.acquired)return;if((await r.get()).exists)return;await createMonth(cur)}catch(e){}}
+function err(e){toast('Connexion à la base interrompue ('+(e?.code||'erreur')+')')}
+(async()=>{
+  const timer=setTimeout(()=>{if(!S.ready.mois)$('#main').innerHTML='<div class="empty"><strong>La base de données ne répond pas encore</strong>Vérifiez votre connexion ; les données s\'afficheront dès qu\'elle répond.</div>'},10000);
+  db=await claude.use('db');
+  if(!db){clearTimeout(timer);setLocked(true,'Base de données indisponible : ouvrez l\'application depuis claude.ai en étant connectée.');$('#main').innerHTML='<div class="empty"><strong>Base de données indisponible</strong>Ouvrez l\'application depuis claude.ai en étant connectée à votre compte.</div>';return}
+  const list=(c,k,fn)=>db.collection(c).onSnapshot(s=>{S[k]=s.docs.map(d=>({id:d.id,...d.data()}));fn?.();render()},err);
+  list('agents','agents');list('sites','sites');list('absences','abs');
+  db.doc('config/securite').onSnapshot(s=>{SEC=s.exists?s.data():null;checkLock();bumpIdle();render()},e=>{SEC=null;checkLock();err(e)});
+  db.doc('config/listes').onSnapshot(s=>{if(s.exists){const d=s.data();S.cfg={contrats:[...(d.contrats||[])],groupes:[...(d.groupes||[])],absences:[...(d.absences||[])],prestations:(d.prestations||[]).map(p=>({...p}))}}render()},err);
+  list('mois','moisList',()=>{clearTimeout(timer);S.ready.mois=1;S.moisList.sort((a,b)=>b.id.localeCompare(a.id));if(!S.M&&S.moisList.length){S.M=S.moisList[0].id;subMonth()}autoMonth()});
+  try{const us=await claude.use('user');const uid=await us?.id?.();if(uid){prefRef=db.doc('data/users/'+uid+'/prefs');const s=await prefRef.get();if(s.exists&&s.data().cols){colPref={...s.data().cols};render()}}}catch(e){}
+  downloads=await claude.use('downloads');if(downloads){$('#bExport').hidden=false}
+  try{const dk=await claude.use('desktop');if(dk?.install&&await dk.install.state()==='available'){const b=$('#bInstall');b.hidden=false;b.onclick=()=>dk.install.request()}}catch(e){}
+})();
+}
+</script>
+</body>
+</html>
