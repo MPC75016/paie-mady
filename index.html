@@ -702,7 +702,7 @@ const PT_URL_DEFAUT='https://script.google.com/macros/s/AKfycbznk7-bSC-wgeUWUeqK
 const ptCfg=()=>{try{return JSON.parse(localStorage.getItem('paiePtCfg')||'null')||{url:PT_URL_DEFAUT,pwd:''}}catch(e){return{url:PT_URL_DEFAUT,pwd:''}}};
 const ptCfgSet=c=>{try{localStorage.setItem('paiePtCfg',JSON.stringify(c))}catch(e){}};
 const PT={};// cache par mois : {loading,err,lignes,vac,le}
-const nk=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean).sort().join(' ');
+const NKC=new Map();const nk=s=>{s=String(s||'');let v=NKC.get(s);if(v===undefined){v=s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean).sort().join(' ');NKC.set(s,v)}return v};
 const hm=(h,m)=>String(+h).padStart(2,'0')+':'+String(+(m||0)).padStart(2,'0');
 const ptPrevu=s=>{const m=String(s||'').match(/(\d{1,2})\s*[h:]\s*(\d{0,2})\D+(\d{1,2})\s*[h:]\s*(\d{0,2})/);return m?[hm(m[1],m[2]),hm(m[3],m[4])]:['','']};
 const ptHeure=s=>{const m=String(s||'').match(/(\d{1,2})\s*[h:]\s*(\d{2})/);return m?hm(m[1],m[2]):''};
@@ -727,38 +727,50 @@ function ptCfgForm(){const c=ptCfg();
     Object.keys(PT).forEach(k=>delete PT[k]);toast('Appli de pointage connectée');if(S.tab==='pt')ptLoad();else render()}})}
 
 // nom côté paie (agent / site) à partir du nom côté pointage
-const pAgent=n=>{const k=nk(n);return S.agents.find(a=>nk(a.nom)===k)?.nom||S.fixes.find(f=>nk(f.agent)===k)?.agent||null};
-const pSite=n=>{const k=nk(n);return S.sites.find(s=>nk(s.nom)===k)?.nom||S.fixes.find(f=>nk(f.site)===k)?.site||null};
+// index des noms et des données de la paie, recalculés seulement quand elles changent
+let IX=null;
+function ptIndex(){if(IX&&IX.ag===S.agents&&IX.si===S.sites&&IX.f===S.fixes&&IX.a===S.abs&&IX.i===S.int)return IX;
+  const A=new Map(),Si=new Map(),Fx=new Map(),Ab=new Map(),Rp=new Map(),In=new Map();
+  S.fixes.forEach(f=>{if(!A.has(nk(f.agent)))A.set(nk(f.agent),f.agent);if(!Si.has(nk(f.site)))Si.set(nk(f.site),f.site);const k=nk(f.agent)+'|'+nk(f.site);if(!Fx.has(k))Fx.set(k,f)});
+  S.agents.forEach(a=>A.set(nk(a.nom),a.nom));S.sites.forEach(x=>Si.set(nk(x.nom),x.nom));
+  const push=(m,k,v)=>{const t=m.get(k);t?t.push(v):m.set(k,[v])};
+  S.abs.forEach(a=>{push(Ab,nk(a.agent),a);if(a.remplacant)push(Rp,nk(a.remplacant)+'|'+nk(a.site),a)});
+  S.int.forEach(i=>push(In,nk(i.agent)+'|'+nk(i.site),i));
+  return IX={ag:S.agents,si:S.sites,f:S.fixes,a:S.abs,i:S.int,A,Si,Fx,Ab,Rp,In}}
+const pAgent=n=>ptIndex().A.get(nk(n))||null;
+const pSite=n=>ptIndex().Si.get(nk(n))||null;
 const inAbs=(a,d)=>d>=a.debut&&(!a.retour||d<a.retour);
-
-function ptAnalyse(){const P=PT[S.M];if(!P?.lignes)return null;
+let PTM=null;
+function ptAnalyse(){const P=PT[S.M];if(!P?.lignes)return null;const X=ptIndex();
+  if(PTM&&PTM.P===P&&PTM.X===X)return PTM.r;
   const zone={};(P.vac||[]).forEach(v=>{if(v.zoneA==='HORS ZONE'||v.zoneD==='HORS ZONE')zone[v.date+'|'+nk(v.agent)+'|'+nk(v.site)]=v.distA!=null?v.distA:true});
-  const L=P.lignes.filter(l=>l.statut!=='À venir').map(l=>{const ag=pAgent(l.agent),si=pSite(l.site);const[pd,pf]=ptPrevu(l.prevu);
-    return{...l,ag:ag||l.agent,si:si||l.site,agOk:!!ag,siOk:!!si,pd,pf,hz:zone[l.date+'|'+nk(l.agent)+'|'+nk(l.site)],arr:ptHeure(l.arrivee),dep:ptHeure(l.depart)}});
-  const key=l=>nk(l.ag)+'|'+nk(l.si);
-  const hasFixe=l=>S.fixes.some(f=>nk(f.agent)===nk(l.ag)&&nk(f.site)===nk(l.si));
+  // on ignore les jours d'avant la mise en service du pointage (premier pointage reçu)
+  const debut=P.lignes.reduce((m,l)=>l.arrivee&&(!m||l.date<m)?l.date:m,'');
+  const L=P.lignes.filter(l=>l.statut!=='À venir'&&debut&&l.date>=debut).map(l=>{const ag=pAgent(l.agent),si=pSite(l.site);const[pd,pf]=ptPrevu(l.prevu);const r={...l,ag:ag||l.agent,si:si||l.site,agOk:!!ag,siOk:!!si,pd,pf,arr:ptHeure(l.arrivee),dep:ptHeure(l.depart)};
+    r.ka=nk(r.ag);r.ks=nk(r.si);r.k=r.ka+'|'+r.ks;r.hz=zone[l.date+'|'+nk(l.agent)+'|'+nk(l.site)];return r});
+  const absCouv=l=>(X.Ab.get(l.ka)||[]).some(a=>inAbs(a,l.date));
   // lignes « hors planning » : pointages non prévus, ou créneau repris par un remplaçant sans site fixe ici
-  const isHors=l=>l.statut==='Hors planning'||(PRESENT.includes(l.statut)&&/rempla/i.test(l.note||'')&&!hasFixe(l));
+  L.forEach(l=>{l.hors=l.statut==='Hors planning'||(PRESENT.includes(l.statut)&&/rempla/i.test(l.note||'')&&!X.Fx.has(l.k))});
   // 1. sites fixes : prévu / réalisé par agent et site
-  const G={};L.filter(l=>!isHors(l)).forEach(l=>{const g=G[key(l)]??={ag:l.ag,si:l.si,agOk:l.agOk,siOk:l.siOk,prevus:0,pres:0,abs:0,absNon:0,ret:0,minRet:0,inc:0,hz:0,minP:0,minT:0};
+  const G={},presD={};
+  L.forEach(l=>{if(PRESENT.includes(l.statut))(presD[l.k]??=[]).push(l.date);if(l.hors)return;
+    const g=G[l.k]??={k:l.k,ag:l.ag,si:l.si,agOk:l.agOk,siOk:l.siOk,prevus:0,pres:0,abs:0,absNon:0,ret:0,minRet:0,inc:0,hz:0,minP:0,minT:0};
     g.prevus++;if(l.pd&&l.pf)g.minP+=dur(l.pd,l.pf)*60;g.minT+=num(l.duree);
     if(PRESENT.includes(l.statut))g.pres++;if(l.statut==='Retard'){g.ret++;g.minRet+=num(l.retard)}if(l.statut==='Pointage incomplet')g.inc++;if(l.hz)g.hz++;
-    if(l.statut==='Absent'||l.statut==='Remplacé'){g.abs++;if(!S.abs.some(a=>nk(a.agent)===nk(l.ag)&&inAbs(a,l.date)))g.absNon++}});
-  const fixes=Object.values(G).map(g=>({...g,fx:S.fixes.find(f=>nk(f.agent)===nk(g.ag)&&nk(f.site)===nk(g.si))})).map(g=>({...g,ok:!g.absNon&&!g.inc&&!g.hz}))
-    .sort((a,b)=>a.si.localeCompare(b.si)||a.ag.localeCompare(b.ag));
+    if(l.statut==='Absent'||l.statut==='Remplacé'){g.abs++;if(!absCouv(l))g.absNon++}});
+  const fixes=Object.values(G).map(g=>{const fx=X.Fx.get(g.k);return{...g,fx,ok:!g.absNon&&!g.inc&&!g.hz}}).sort((a,b)=>a.si.localeCompare(b.si)||a.ag.localeCompare(b.ag));
   // 2. absences détectées (jours absents non encore saisis), regroupées par période
-  const hors=L.filter(isHors);const used=new Set();
-  const absL=L.filter(l=>(l.statut==='Absent'||l.statut==='Remplacé')&&!S.abs.some(a=>nk(a.agent)===nk(l.ag)&&inAbs(a,l.date))).sort((a,b)=>key(a).localeCompare(key(b))||a.date.localeCompare(b.date));
+  const hors=L.filter(l=>l.hors);const horsBy={};hors.forEach(h=>(horsBy[h.date+'|'+h.ks]??=[]).push(h));const used=new Set();
+  const absL=L.filter(l=>(l.statut==='Absent'||l.statut==='Remplacé')&&!absCouv(l)).sort((a,b)=>a.k.localeCompare(b.k)||a.date.localeCompare(b.date));
   const absP=[];
-  absL.forEach(l=>{const rep=hors.find(h=>h.date===l.date&&nk(h.si)===nk(l.si)&&nk(h.ag)!==nk(l.ag)&&!used.has(h))||null;if(rep)used.add(rep);
+  absL.forEach(l=>{const rep=(horsBy[l.date+'|'+l.ks]||[]).find(h=>h.ka!==l.ka&&!used.has(h))||null;if(rep)used.add(rep);
     const last=absP[absP.length-1];
-    const suite=last&&key(last.l0)===key(l)&&nk(last.rep?.ag)===nk(rep?.ag)&&!L.some(x=>key(x)===key(l)&&PRESENT.includes(x.statut)&&x.date>last.fin&&x.date<l.date);
+    const suite=last&&last.l0.k===l.k&&(last.rep?.ka||'')===(rep?.ka||'')&&!(presD[l.k]||[]).some(d=>d>last.fin&&d<l.date);
     if(suite){last.fin=l.date;last.jours.push(l);if(rep)last.reps.push(rep)}else absP.push({l0:l,rep,fin:l.date,jours:[l],reps:rep?[rep]:[]})});
   // 3. interventions hors planning non encore saisies
-  const intP=hors.filter(h=>!used.has(h)).map(h=>{const deja=S.int.some(i=>nk(i.agent)===nk(h.ag)&&nk(i.site)===nk(h.si)&&h.date>=i.date&&h.date<=(i.dateFin||i.date))
-      ||S.abs.some(a=>nk(a.remplacant)===nk(h.ag)&&nk(a.site)===nk(h.si)&&inAbs(a,h.date));return{...h,deja}});
+  const intP=hors.filter(h=>!used.has(h)).map(h=>{const deja=(X.In.get(h.k)||[]).some(i=>h.date>=i.date&&h.date<=(i.dateFin||i.date))||(X.Rp.get(h.k)||[]).some(a=>inAbs(a,h.date));return{...h,deja}});
   const anom=L.filter(l=>l.hz||l.statut==='Pointage incomplet'||l.statut==='Retard');
-  return{L,fixes,absP,intP,anom,P}}
+  const r={L,fixes,absP,intP,anom,P,debut};PTM={P,X,r};return r}
 const ptPending=()=>{const A=ptAnalyse();return A?A.absP.length+A.intP.filter(i=>!i.deja).length+A.fixes.filter(g=>g.fx&&!g.fx.pointage&&g.ok).length:0};
 
 function vPt(){const c=ptCfg();const P=PT[S.M];
@@ -782,7 +794,7 @@ function vPt(){const c=ptCfg();const P=PT[S.M];
   const an=A.anom.map(l=>`<tr><td class="nw">${esc(fD(l.date))}</td><td><b>${esc(l.ag)}</b></td><td>${esc(l.si)}</td><td class="nw">${esc(l.prevu||'')}</td><td class="nw">${esc(l.arr||'–')} – ${esc(l.dep||'–')}</td><td>${l.statut==='Retard'?`<span class="chip">Retard +${num(l.retard)} min</span>`:l.statut==='Pointage incomplet'?'<span class="chip abs">Pointage incomplet</span>':''}${hz(l)}</td><td>${esc(l.note||'')}</td></tr>`).join('');
   const sec=(t,sub,body,cols,vide)=>`<h3 style="margin:22px 0 6px">${t}</h3><p class="mut" style="margin:0 0 10px;font-size:13px">${sub}</p>${body?`<div class="scroll"><table><thead><tr>${cols.map(c=>`<th${c[1]?' class="num"':''}>${c[0]}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`:`<p class="mut">${vide}</p>`}`;
   return head+(L_?'<div class="banner lock">Mois clôturé : rouvrez-le pour ajouter des éléments à la paie.</div>':'')+
-  `<p class="mut" style="margin:-4px 0 12px;font-size:13px">Pointages lus le ${esc(P.le.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}))}. Rien n'est ajouté à la paie sans votre clic : chaque bouton ouvre le formulaire pré-rempli, à vérifier puis enregistrer.</p>
+  `<p class="mut" style="margin:-4px 0 12px;font-size:13px">Pointages lus le ${esc(P.le.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}))}.${A.debut&&A.debut>S.M+'-01'?` Premier pointage reçu le ${esc(fD(A.debut))} : les jours d'avant sont ignorés.`:''}${!A.debut?' Aucun pointage reçu sur ce mois.':''} Rien n'est ajouté à la paie sans votre clic : chaque bouton ouvre le formulaire pré-rempli, à vérifier puis enregistrer.</p>
   <div class="kpis"><div class="kpi"><b>${nVal}</b><span>pointage(s) conforme(s) à valider</span></div><div class="kpi"><b>${nAbs}</b><span>absence(s) détectée(s) à déclarer</span></div><div class="kpi"><b>${nInt}</b><span>intervention(s) hors planning à ajouter</span></div><div class="kpi"><b>${A.anom.length}</b><span>anomalie(s) : retards, hors zone, incomplets</span></div></div>`+
   sec('Sites fixes : prévu / pointé',`Heures prévues au planning du pointage et heures réellement pointées, par agent et par site. « Valider » coche « Pointage validé » dans Sites fixes.${nVal>1?` <button class="btn" data-a="ptValAll"${L_?' disabled':''}>Valider les ${nVal} lignes conformes</button>`:''}`,fx,[['Agent'],['Site'],['Créneaux prévus',1],['Présences',1],['Absences',1],['H. prévues',1],['H. pointées',1],['H/mois paie',1],['Contrôle'],['']],'Aucun créneau planifié ce mois dans l\'appli de pointage.')+
   sec('Absences détectées',"Créneaux prévus sans pointage, pas encore déclarés dans « Absences ». Si quelqu'un a pointé à la place sur le même site et le même jour, il est proposé comme remplaçant. Choisissez le type d'absence dans le formulaire.",ab,[['Agent absent'],['Site'],['Dates'],['Jours',1],['Horaires prévus'],['Remplacé par'],['Remarque'],['']],'Aucune absence à déclarer. 👍')+
