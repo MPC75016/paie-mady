@@ -92,7 +92,7 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='gateForm')return;
 document.addEventListener('click',e=>{if(e.target.id==='gReset'){ls.del('paieSupaCfg');location.reload()}if(e.target.closest('[data-a=logout]')&&sb){sb.auth.signOut()}});
 // ---------- installation (PWA)
 let deferred=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e});
-if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{}));
 // ---------- API utilisée par l'application
 window.claude={use:async k=>{
   if(k==='db')return ready;
