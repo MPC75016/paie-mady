@@ -52,6 +52,8 @@ main{padding:18px max(3vw,14px) 60px}
 .mwarn{background:var(--warnbg);border-radius:6px;padding:10px 12px;font-size:14px;font-weight:600}
 #moisSel{border-width:2px;font-weight:600}
 .who{font-size:13px;color:var(--mut);margin-right:auto;align-self:center}
+.repb{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg)}.reph{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.repg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.repg label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}.rcalc{margin-top:8px;font-size:14px}
+@media(max-width:600px){.repg{grid-template-columns:minmax(0,1fr)}}
 .colreset{display:block;margin:0 0 6px auto}th.dragging{opacity:.4}th.dropl{box-shadow:inset 3px 0 0 var(--pri)}th.dropr{box-shadow:inset -3px 0 0 var(--pri)}
 .sortable{cursor:pointer;user-select:none}.sortable:hover{color:var(--slate)}.sortable::after{content:'↕';margin-left:5px;opacity:.35;font-size:11px}.sortable.asc::after{content:'▲';opacity:1;color:var(--slate)}.sortable.desc::after{content:'▼';opacity:1;color:var(--slate)}
 .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
@@ -151,7 +153,6 @@ body.locked #lockScr{display:grid}
   <button role="tab" data-t="fixes">Sites fixes<span class="n" id="nF"></span></button>
   <button role="tab" data-t="abs">Absences &amp; remplacements<span class="n" id="nA"></span></button>
   <button role="tab" data-t="int">Interventions<span class="n" id="nI"></span></button>
-  <button role="tab" data-t="pt">Pointages<span class="n" id="nP"></span></button>
   <button role="tab" data-t="recap">Récap paie</button>
   <button role="tab" data-t="param">Paramètres</button>
 </nav>
@@ -191,7 +192,7 @@ function monthTheme(){const r=document.documentElement.style;if(!S.M){['--pri','
 const norm=s=>String(s||'').trim().toLowerCase();
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),3200)};
 
-const S={sort:{},tr:{},agents:[],sites:[],moisList:[],fixes:[],abs:[],int:[],cfg:{contrats:[],groupes:[],absences:[],prestations:[]},M:null,tab:'fixes',q:'',grp:[],fA:[],fS:[],fC:[],fP:[],fX:[],rG:[],rS:[],rA:[],rC:[],rP:[],rX:[],rT:[],aG:[],aS:[],aA:[],aT:[],aR:[],aX:[],iG:[],iS:[],iA:[],iP:[],iM:[],iX:[],openF:null,ready:{}};
+const S={sort:{},tr:{},agents:[],sites:[],moisList:[],fixes:[],abs:[],int:[],cfg:{contrats:[],groupes:[],absences:[],prestations:[]},M:null,tab:'fixes',q:'',grp:[],fA:[],fS:[],fC:[],fP:[],fX:[],rG:[],rS:[],rA:[],rC:[],rP:[],rX:[],rT:[],aG:[],aS:[],aA:[],aT:[],aR:[],aX:[],aV:[],iG:[],iS:[],iA:[],iP:[],iM:[],iX:[],iV:[],openF:null,ready:{}};
 let db=null,downloads=null,unF=null,unI=null,unT=null;
 
 const slug=s=>norm(s).normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'x';
@@ -208,9 +209,13 @@ const intCalc=i=>{const p=prest(i.prest);const mode=i.mode||p?.mode||'Horaire';c
 const absDed=a=>a.hDeduire!=null&&a.hDeduire!==''?num(a.hDeduire):r2(dur(a.hDebut,a.hFin)*(num(a.nb)||1));
 const absTotDays=a=>a.retour?Math.max(1,toDay(a.retour)-toDay(a.debut)):null;
 const absDedIn=(a,id)=>{const d=absDed(a);if(!d)return 0;const t=absTotDays(a);if(!t)return a.mois===id?d:0;return r2(d*absDaysIn(a,id)/t)};
-const absDedE=a=>{if(a.dedE!=null&&a.dedE!=='')return num(a.dedE);const p=prest(a.prest);const m=a.rMode||p?.mode;const f=a.rForfait!=null&&a.rForfait!==''?num(a.rForfait):num(p?.forfait);return a.remplacant&&m==='Forfait'?r2(f*(num(a.nb)||1)):0};
+const remsOf=a=>Array.isArray(a?.remps)?a.remps:(a?.remplacant?[{agent:a.remplacant,prest:a.prest,rMode:a.rMode,rDebut:a.rDebut||a.hDebut,rFin:a.rFin||a.hFin,rNb:a.rNb||a.nb,rForfait:a.rForfait,hAjout:a.hAjout,mAjout:a.mAjout}]:[]);
+const repMode=r=>r.rMode||prest(r.prest)?.mode||'Horaire';
+const repCalc=(r,a)=>{const p=prest(r.prest);return intCalc({prest:r.prest,hDebut:r.rDebut,hFin:r.rFin,nb:r.rNb||a?.nb||1,mode:repMode(r),forfait:r.rForfait!=null&&r.rForfait!==''?r.rForfait:p?.forfait,hTot:r.hAjout,fTot:r.mAjout})};
+const absTr=a=>[a.agent,...remsOf(a).map(r=>r.agent)].find(isTr);
+const absDedE=a=>{if(a.dedE!=null&&a.dedE!=='')return num(a.dedE);const r=remsOf(a)[0];if(!r||repMode(r)!=='Forfait')return 0;const f=r.rForfait!=null&&r.rForfait!==''?num(r.rForfait):num(prest(r.prest)?.forfait);return r2(f*(num(a.nb)||1))};
 const absDedEIn=(a,id)=>{const d=absDedE(a);if(!d)return 0;const t=absTotDays(a);if(!t)return a.mois===id?d:0;return r2(d*absDaysIn(a,id)/t)};
-const autoDedE=(v,form)=>{const nb=num(form.nb.value)||1;if(v.remplacant&&form.rMode.value==='Forfait'&&num(form.rForfait.value))return r2(num(form.rForfait.value)*nb);
+const autoDedE=(v,form)=>{const nb=num(form.nb.value)||1;const b0=form.querySelector('.repb');if(b0&&b0.querySelector('[name^=rAgent]').value&&b0.querySelector('[name^=rMode]').value==='Forfait'&&num(b0.querySelector('[name^=rForfait]').value))return r2(num(b0.querySelector('[name^=rForfait]').value)*nb);
   const fx=S.fixes.find(x=>norm(x.agent)===norm(v.agent)&&norm(x.site)===norm(v.site));return fx&&num(fx.forfait)?r2(num(fx.forfait)/26*nb):''};
 const absRep=a=>{const p=prest(a.prest);const m=a.rMode||p?.mode;return{...a,hTot:a.hAjout,fTot:a.mAjout,hDebut:a.rDebut||a.hDebut,hFin:a.rFin||a.hFin,nb:a.rNb||a.nb,mode:m,forfait:a.rForfait!=null&&a.rForfait!==''?a.rForfait:p?.forfait}};
 const absType=t=>{t=norm(t);return t.startsWith('cong')&&t.includes('pay')?'cp':(t.includes('maladie')||t.includes('accident'))?'mal':'aut'};
@@ -232,7 +237,7 @@ function render0(){
   $('#bLock').disabled=!S.M;
   $('#bExport').disabled=!S.M;
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===S.tab));
-  $('#nF').textContent=S.M?S.fixes.length:'';$('#nA').textContent=S.M?absOfMonth().length:'';$('#nI').textContent=S.M?S.int.length:'';$('#nP').textContent=S.M&&PT[S.M]?.lignes?(ptPending()||''):'';
+  $('#nF').textContent=S.M?S.fixes.length:'';$('#nA').textContent=S.M?absOfMonth().length:'';$('#nI').textContent=S.M?S.int.length:'';
   $('#dlAgents').innerHTML=S.agents.map(a=>`<option value="${esc(a.nom)}">`).join('');
   $('#dlSites').innerHTML=S.sites.map(s=>`<option value="${esc(s.nom)}">`).join('');
   monthTheme();$('#moisSel').style.borderColor='var(--pri)';
@@ -240,8 +245,7 @@ function render0(){
   if(S.tab==='param'){m.innerHTML=vParam();applyCols();applySort();return}
   if(!S.M){m.innerHTML=`<div class="empty"><strong>Aucun mois de paie pour l'instant</strong>Vous venez de l'ancienne application ? Allez dans <b>Paramètres → Restaurer une sauvegarde</b> avant tout.<br>Sinon, démarrez votre premier mois puis ajoutez vos agents sur sites fixes.<br><br><button class="btn pri" data-a="firstMonth">Démarrer ${esc(mLabel(START))}</button></div>`;return}
   const lock=L?`<div class="banner lock">Ce mois est clôturé : il est conservé dans l'historique en lecture seule. Cliquez sur « Rouvrir le mois » pour le modifier.</div>`:'';
-  if(S.tab==='pt'&&!PT[S.M]&&ptCfg().pwd)setTimeout(ptLoad,0);
-  m.innerHTML=lock+({fixes:vFixes,abs:vAbs,int:vInt,pt:vPt,recap:vRecap}[S.tab])();applyCols();applySort();
+  m.innerHTML=lock+({fixes:vFixes,abs:vAbs,int:vInt,recap:vRecap}[S.tab])();applyCols();applySort();
 }
 const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y));
 const inF=(k,v)=>!S[k].length||S[k].includes(v||'');
@@ -254,11 +258,11 @@ const match=(...f)=>{const q=norm(S.q);return !q||f.some(x=>norm(x).includes(q))
 function fixInfos(f){
   const chips=S.abs.filter(a=>norm(a.agent)===norm(f.agent)&&norm(a.site)===norm(f.site)&&absDaysIn(a,S.M)>0)
     .map(a=>`<span class="chip abs">${esc(a.type)} ${esc(fD(a.debut))}${a.retour?' → retour '+esc(fD(a.retour)):' (en cours)'}${a.remplacant?' · rempl. '+esc(a.remplacant):''}${absDedIn(a,S.M)?' · −'+fH(absDedIn(a,S.M))+' h':''}${absDedEIn(a,S.M)?' · −'+fE(absDedEIn(a,S.M)):''}</span>`);
-  const rep=S.abs.filter(a=>norm(a.remplacant)===norm(f.agent)&&absDaysIn(a,S.M)>0).map(a=>`<span class="chip rep">Remplace ${esc(a.agent)} (${esc(a.site)})</span>`);
+  const rep=S.abs.filter(a=>remsOf(a).some(r=>norm(r.agent)===norm(f.agent))&&absDaysIn(a,S.M)>0).map(a=>`<span class="chip rep">Remplace ${esc(a.agent)} (${esc(a.site)})</span>`);
   return chips.join('')+rep.join('')+(f.info?`<div>${esc(f.info)}</div>`:'');
 }
 
-const hasAbs=f=>S.abs.some(a=>absDaysIn(a,S.M)>0&&((norm(a.agent)===norm(f.agent)&&norm(a.site)===norm(f.site))||norm(a.remplacant)===norm(f.agent)));
+const hasAbs=f=>S.abs.some(a=>absDaysIn(a,S.M)>0&&((norm(a.agent)===norm(f.agent)&&norm(a.site)===norm(f.site))||remsOf(a).some(r=>norm(r.agent)===norm(f.agent))));
 const fixFiltered=()=>S.fixes.filter(f=>inF('grp',f.groupe)&&inF('fA',f.agent)&&inF('fS',f.site)&&inF('fC',f.contrat)
   &&inF('fP',f.pointage?'Validé':'Non validé')&&inF('fX',hasAbs(f)?'Avec absence / remplacement':'Sans absence')&&match(f.agent,f.site,f.groupe,f.horaires,f.info));
 function vFixes(){
@@ -278,27 +282,28 @@ function vFixes(){
 const fbar=(keys,items)=>{const n=keys.filter(k=>S[k].length).length+(S.q?1:0);return `<div class="filters">${items.join('')}${n?`<button class="btn ghost" data-reset="${keys.join(',')}">Effacer les filtres</button>`:''}</div>`};
 const gOf=s=>site(s)?.groupe||S.fixes.find(f=>f.site===s)?.groupe||'';
 const aSt=a=>[a.retour?'':'En cours (sans date de retour)',(absDedIn(a,S.M)||absDedEIn(a,S.M))?'Avec déduction':'Sans déduction'];
+const vaBtn=(coll,o,agents)=>`<td class="nw"><button type="button" class="pt${o.valide?' on':''}" data-va="${coll}|${esc(o.id)}" ${locked()||agents.some(isTr)?'disabled':''} aria-label="Validé">${o.valide?'Oui':'—'}</button></td>`;
 function vAbs(){
-  const all=absOfMonth();const AK=['aG','aS','aA','aT','aR','aX'];
-  const rows=all.filter(a=>inF('aG',gOf(a.site))&&inF('aS',a.site)&&inF('aA',a.agent)&&inF('aT',a.type)&&inF('aR',a.remplacant||'Non remplacé')&&(!S.aX.length||S.aX.some(x=>aSt(a).includes(x)))&&match(a.agent,a.site,a.remplacant,a.type,a.comment));
-  const filt=fbar(AK,[ms('aG','Groupe de chantier',uniq(all.map(a=>gOf(a.site)))),ms('aS','Site',uniq(all.filter(a=>inF('aG',gOf(a.site))).map(a=>a.site))),ms('aA','Agent absent',uniq(all.map(a=>a.agent))),ms('aT',"Type d'absence",uniq(all.map(a=>a.type))),ms('aR','Remplacé par',uniq(all.map(a=>a.remplacant||'Non remplacé'))),ms('aX','Statut',['En cours (sans date de retour)','Avec déduction','Sans déduction'])]);
+  const all=absOfMonth();const AK=['aG','aS','aA','aT','aR','aX','aV'];
+  const rows=all.filter(a=>inF('aG',gOf(a.site))&&inF('aS',a.site)&&inF('aA',a.agent)&&inF('aT',a.type)&&(!S.aR.length||(remsOf(a).length?remsOf(a).map(r=>r.agent):['Non remplacé']).some(x=>S.aR.includes(x)))&&(!S.aX.length||S.aX.some(x=>aSt(a).includes(x)))&&inF('aV',a.valide?'Validé':'Non validé')&&match(a.agent,a.site,a.remplacant,a.type,a.comment));
+  const filt=fbar(AK,[ms('aG','Groupe de chantier',uniq(all.map(a=>gOf(a.site)))),ms('aS','Site',uniq(all.filter(a=>inF('aG',gOf(a.site))).map(a=>a.site))),ms('aA','Agent absent',uniq(all.map(a=>a.agent))),ms('aT',"Type d'absence",uniq(all.map(a=>a.type))),ms('aR','Remplacé par',uniq(all.flatMap(a=>remsOf(a).length?remsOf(a).map(r=>r.agent):['Non remplacé']))),ms('aX','Statut',['En cours (sans date de retour)','Avec déduction','Sans déduction']),ms('aV','Validation',['Validé','Non validé'])]);
   const cnt=rows.length!==all.length?`<b>${rows.length}</b> absence(s) affichée(s) sur ${all.length}. `:'';
-  const html=rows.map(a=>{const c=a.remplacant?intCalc(absRep(a)):null;const d=absDaysIn(a,S.M);
-    return `<tr class="click${isTr(a.agent)||isTr(a.remplacant)?' trl':''}" data-e="abs" data-id="${esc(a.id)}"><td><b>${esc(a.agent)}</b>${isTr(a.agent)||isTr(a.remplacant)?' <span class="chip ok">Transféré · verrouillé</span>':''}</td><td>${esc(a.site)}</td><td><span class="chip abs">${esc(a.type)}</span></td><td class="nw">${esc(fD(a.debut))}</td><td class="nw">${a.retour?esc(fD(a.retour)):'<span class="mut">en cours</span>'}</td><td class="num">${d}</td><td class="num">${[absDedIn(a,S.M)?'−'+fH(absDedIn(a,S.M))+' h':'',absDedEIn(a,S.M)?'−'+fE(absDedEIn(a,S.M)):''].filter(Boolean).join('<br>')||'–'}</td><td>${a.remplacant?esc(a.remplacant):'<span class="mut">Non remplacé</span>'}</td><td>${c?esc(a.prest||''):''}</td><td class="num">${c?(c.mode==='Forfait'?fE(c.forfait):fH(c.heures)+' h'):''}</td><td>${esc(a.comment)}</td></tr>`}).join('');
+  const html=rows.map(a=>{const rs=remsOf(a);const d=absDaysIn(a,S.M);const tr=absTr(a);
+    return `<tr class="click${tr?' trl':''}" data-e="abs" data-id="${esc(a.id)}"><td><b>${esc(a.agent)}</b>${tr?' <span class="chip ok">Transféré · verrouillé</span>':''}</td><td>${esc(a.site)}</td><td><span class="chip abs">${esc(a.type)}</span></td><td class="nw">${esc(fD(a.debut))}</td><td class="nw">${a.retour?esc(fD(a.retour)):'<span class="mut">en cours</span>'}</td><td class="num">${d}</td><td class="num">${[absDedIn(a,S.M)?'−'+fH(absDedIn(a,S.M))+' h':'',absDedEIn(a,S.M)?'−'+fE(absDedEIn(a,S.M)):''].filter(Boolean).join('<br>')||'–'}</td><td>${rs.length?rs.map(r=>esc(r.agent)).join('<br>'):'<span class="mut">Non remplacé</span>'}</td><td>${rs.map(r=>esc(r.prest||'')).join('<br>')}</td><td class="num">${rs.map(r=>{const c=repCalc(r,a);return c.mode==='Forfait'?fE(c.forfait):fH(c.heures)+' h'}).join('<br>')}</td><td>${esc(a.comment)}</td>${vaBtn('absences',a,[a.agent,...rs.map(r=>r.agent)])}</tr>`}).join('');
   return `<div class="tools"><h2>Absences &amp; remplacements</h2>${search()}<button class="btn pri" data-a="addAbs" ${locked()?'disabled':''}>+ Déclarer une absence</button></div>
-  ${filt}<p class="mut" style="margin:-4px 0 12px;font-size:13px">${cnt}Une absence s'affiche dans la ligne « Sites fixes » de l'agent absent, et le remplacement crée automatiquement l'intervention du remplaçant (heures ou forfait).</p>
-  ${rows.length?`<div class="scroll"><table><thead><tr><th>Agent absent</th><th>Site</th><th>Type</th><th>Début</th><th>Retour</th><th class="num">Jours ce mois</th><th class="num">Déduction</th><th>Remplacé par</th><th>Prestation</th><th class="num">Heures / forfait</th><th>Commentaire</th></tr></thead><tbody>${html}</tbody></table></div>`:(all.length?`<div class="empty"><strong>Aucune absence ne correspond aux filtres</strong><button class="btn" data-reset="${AK.join(',')}">Effacer les filtres</button></div>`:`<div class="empty"><strong>Aucune absence ce mois-ci</strong>Cliquez sur « Déclarer une absence » dès qu'un agent est absent.</div>`)}`;
+  ${filt}<p class="mut" style="margin:-4px 0 12px;font-size:13px">${cnt}Validées : <b>${all.filter(a=>a.valide).length} / ${all.length}</b>. Une absence s'affiche dans la ligne « Sites fixes » de l'agent absent, et le remplacement crée automatiquement l'intervention du remplaçant (heures ou forfait).</p>
+  ${rows.length?`<div class="scroll"><table><thead><tr><th>Agent absent</th><th>Site</th><th>Type</th><th>Début</th><th>Retour</th><th class="num">Jours ce mois</th><th class="num">Déduction</th><th>Remplacé par</th><th>Prestation</th><th class="num">Heures / forfait</th><th>Commentaire</th><th>Validé</th></tr></thead><tbody>${html}</tbody></table></div>`:(all.length?`<div class="empty"><strong>Aucune absence ne correspond aux filtres</strong><button class="btn" data-reset="${AK.join(',')}">Effacer les filtres</button></div>`:`<div class="empty"><strong>Aucune absence ce mois-ci</strong>Cliquez sur « Déclarer une absence » dès qu'un agent est absent.</div>`)}`;
 }
 function vInt(){
-  const all=S.int;const IK=['iG','iS','iA','iP','iM','iX'];const md=i=>intCalc(i).mode==='Forfait'?'Au forfait':'En heures';
-  const rows=all.filter(i=>inF('iG',gOf(i.site))&&inF('iS',i.site)&&inF('iA',i.agent)&&inF('iP',i.prest)&&inF('iM',md(i))&&inF('iX',i.absenceId?'Remplacement (auto)':'Intervention saisie')&&match(i.agent,i.site,i.prest,i.comment)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
-  const filt=fbar(IK,[ms('iG','Groupe de chantier',uniq(all.map(i=>gOf(i.site)))),ms('iS','Site',uniq(all.filter(i=>inF('iG',gOf(i.site))).map(i=>i.site))),ms('iA','Agent',uniq(all.map(i=>i.agent))),ms('iP','Prestation',uniq(all.map(i=>i.prest))),ms('iM','Rémunération',['En heures','Au forfait']),ms('iX','Origine',['Intervention saisie','Remplacement (auto)'])]);
+  const all=S.int;const IK=['iG','iS','iA','iP','iM','iX','iV'];const md=i=>intCalc(i).mode==='Forfait'?'Au forfait':'En heures';
+  const rows=all.filter(i=>inF('iG',gOf(i.site))&&inF('iS',i.site)&&inF('iA',i.agent)&&inF('iP',i.prest)&&inF('iM',md(i))&&inF('iX',i.absenceId?'Remplacement (auto)':'Intervention saisie')&&inF('iV',i.valide?'Validé':'Non validé')&&match(i.agent,i.site,i.prest,i.comment)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  const filt=fbar(IK,[ms('iG','Groupe de chantier',uniq(all.map(i=>gOf(i.site)))),ms('iS','Site',uniq(all.filter(i=>inF('iG',gOf(i.site))).map(i=>i.site))),ms('iA','Agent',uniq(all.map(i=>i.agent))),ms('iP','Prestation',uniq(all.map(i=>i.prest))),ms('iM','Rémunération',['En heures','Au forfait']),ms('iX','Origine',['Intervention saisie','Remplacement (auto)']),ms('iV','Validation',['Validé','Non validé'])]);
   let th=0,tf=0;
   const html=rows.map(i=>{const c=intCalc(i);th+=c.heures;tf+=c.forfait;
-    return `<tr class="click${isTr(i.agent)?' trl':''}" data-e="int" data-id="${esc(i.id)}"><td class="nw">${esc(fD(i.date))}${i.dateFin?'<br><span class="mut">→ '+esc(fD(i.dateFin))+'</span>':''}</td><td><b>${esc(i.agent)}</b>${isTr(i.agent)?' <span class="chip ok">Transféré · verrouillé</span>':''}</td><td>${esc(i.site)}</td><td>${esc(i.prest)}${i.absenceId?' <span class="chip rep">auto</span>':''}</td><td>${esc(c.mode)}</td><td class="nw">${c.mode==='Horaire'&&i.hDebut?esc(i.hDebut)+' – '+esc(i.hFin||''):''}</td><td class="num">${num(i.nb)||1}</td><td class="num">${c.mode==='Horaire'?fH(c.heures):''}</td><td class="num">${c.mode==='Forfait'?fE(c.forfait):''}</td><td>${esc(i.comment)}</td></tr>`}).join('');
+    return `<tr class="click${isTr(i.agent)?' trl':''}" data-e="int" data-id="${esc(i.id)}"><td class="nw">${esc(fD(i.date))}${i.dateFin?'<br><span class="mut">→ '+esc(fD(i.dateFin))+'</span>':''}</td><td><b>${esc(i.agent)}</b>${isTr(i.agent)?' <span class="chip ok">Transféré · verrouillé</span>':''}</td><td>${esc(i.site)}</td><td>${esc(i.prest)}${i.absenceId?' <span class="chip rep">auto</span>':''}</td><td>${esc(c.mode)}</td><td class="nw">${c.mode==='Horaire'&&i.hDebut?esc(i.hDebut)+' – '+esc(i.hFin||''):''}</td><td class="num">${num(i.nb)||1}</td><td class="num">${c.mode==='Horaire'?fH(c.heures):''}</td><td class="num">${c.mode==='Forfait'?fE(c.forfait):''}</td><td>${esc(i.comment)}</td>${vaBtn('interventions',i,[i.agent])}</tr>`}).join('');
   return `<div class="tools"><h2>Interventions ponctuelles</h2>${search()}<button class="btn pri" data-a="addInt" ${locked()?'disabled':''}>+ Ajouter une intervention</button></div>
-  ${filt}${rows.length!==all.length?`<p class="mut" style="margin:-4px 0 12px;font-size:13px"><b>${rows.length}</b> intervention(s) affichée(s) sur ${all.length} — le total ne compte que celles-ci.</p>`:''}
-  ${rows.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Agent</th><th>Site</th><th>Prestation</th><th>Mode</th><th>Horaires</th><th class="num">Nb jours / fois</th><th class="num">Total heures</th><th class="num">Forfait</th><th>Commentaire</th></tr></thead><tbody>${html}</tbody><tfoot><tr><td colspan="7">${rows.length!==all.length?'Total de la sélection':'Total du mois'}</td><td class="num">${fH(th)}</td><td class="num">${fE(tf)}</td><td></td></tr></tfoot></table></div>`:(all.length?`<div class="empty"><strong>Aucune intervention ne correspond aux filtres</strong><button class="btn" data-reset="${IK.join(',')}">Effacer les filtres</button></div>`:`<div class="empty"><strong>Aucune intervention ce mois-ci</strong>Les remplacements déclarés dans « Absences » apparaissent ici automatiquement.</div>`)}`;
+  ${filt}<p class="mut" style="margin:-4px 0 12px;font-size:13px">${rows.length!==all.length?`<b>${rows.length}</b> intervention(s) affichée(s) sur ${all.length} — le total ne compte que celles-ci. `:''}Validées : <b>${all.filter(i=>i.valide).length} / ${all.length}</b>.</p>
+  ${rows.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Agent</th><th>Site</th><th>Prestation</th><th>Mode</th><th>Horaires</th><th class="num">Nb jours / fois</th><th class="num">Total heures</th><th class="num">Forfait</th><th>Commentaire</th><th>Validé</th></tr></thead><tbody>${html}</tbody><tfoot><tr><td colspan="7">${rows.length!==all.length?'Total de la sélection':'Total du mois'}</td><td class="num">${fH(th)}</td><td class="num">${fE(tf)}</td><td></td><td></td></tr></tfoot></table></div>`:(all.length?`<div class="empty"><strong>Aucune intervention ne correspond aux filtres</strong><button class="btn" data-reset="${IK.join(',')}">Effacer les filtres</button></div>`:`<div class="empty"><strong>Aucune intervention ce mois-ci</strong>Les remplacements déclarés dans « Absences » apparaissent ici automatiquement.</div>`)}`;
 }
 function recapAll(){
   const R={};const get=n=>{const k=norm(n);return R[k]??=({agent:n,contrat:agent(n)?.contrat||'',hMois:0,ded:0,dedE:0,fFix:0,cp:0,mal:0,aut:0,hInt:0,fInt:0,lignes:0,pt:0,nInt:0,nAbs:0,sites:new Set(),grps:new Set(),infos:[]})};
@@ -337,7 +342,6 @@ function vParam(){
     <label style="font-weight:600;font-size:13px">Groupes de chantier<textarea id="tGroupes" rows="5">${esc(c.groupes.join('\n'))}</textarea></label><br>
     <label style="font-weight:600;font-size:13px">Types d'absence<textarea id="tAbs" rows="6">${esc(c.absences.join('\n'))}</textarea></label></div>
    <div class="card"><h3>Sauvegarde</h3><p class="mut" style="margin-top:0;font-size:14px">Télécharge toutes les données (agents, sites, listes, mois, sites fixes, absences, interventions, transferts) dans un fichier, pour les garder à l'abri ou les transférer vers une autre application.</p><button class="btn pri" data-a="backup">Télécharger une sauvegarde complète</button> <button class="btn" data-a="restore">Restaurer une sauvegarde</button></div>
-   <div class="card"><h3>Appli de pointage</h3><p class="mut" style="margin-top:0;font-size:14px">${ptCfg().pwd?"Connectée : les pointages du mois s'affichent dans l'onglet « Pointages », prêts à être ajoutés à la paie.":"Pas encore connectée. Le mot de passe de l'espace admin du pointage est demandé une fois sur cet ordinateur."}</p><button class="btn${ptCfg().pwd?'':' pri'}" data-a="ptCfg">${ptCfg().pwd?'Modifier la connexion':"Connecter l'appli de pointage"}</button></div>
    <div class="card"><h3>Compte et synchronisation</h3><p style="margin-top:0;font-size:14px">Connectée en tant que <b id="acctMail">${esc(window.__paieMail||'')}</b>.</p><p class="mut" style="font-size:14px">Les modifications sont enregistrées sur cet ordinateur puis envoyées automatiquement en ligne. Hors connexion, elles sont gardées et envoyées au retour d'internet (voir l'indicateur en haut).</p><button class="btn pri" data-a="syncNow">Synchroniser maintenant</button> <button class="btn" data-a="journal">Journal des modifications</button> <button class="btn" data-a="logout">Se déconnecter</button></div>
    <div class="card"><h3>Agents <span class="mut" style="font:500 13px Inter">${S.agents.length}</span><button class="btn" data-a="addAgent">+ Agent</button></h3>${ag?`<div class="scroll"><table><thead><tr><th>Nom</th><th>Contrat</th></tr></thead><tbody>${ag}</tbody></table></div>`:'<p class="mut">Les agents sont créés automatiquement quand vous les saisissez dans les tableaux.</p>'}</div>
    <div class="card"><h3>Sites <span class="mut" style="font:500 13px Inter">${S.sites.length}</span><button class="btn" data-a="addSite">+ Site</button></h3>${si?`<div class="scroll"><table><thead><tr><th>Site</th><th>Groupe de chantier</th></tr></thead><tbody>${si}</tbody></table></div>`:'<p class="mut">Les sites sont créés automatiquement quand vous les saisissez.</p>'}</div>
@@ -503,9 +507,17 @@ function fixForm(f={}){
      await ref.set(doc);
      const n=prop?await propagate(ligne,doc):0;toast(n?`Enregistré et reporté sur ${n} mois suivant(s)`:'Enregistré')}});
 }
+function repBlock(k,r,defP){r=r||{};const pn=r.prest||defP;const p=prest(pn);const md=r.rMode||p?.mode||'Horaire';
+  return `<div class="repb full" data-k="${k}"><div class="reph"><b>Remplaçant ${k+1}</b><button type="button" class="lnk" data-rmrep="${k}">Retirer</button></div>
+   <div class="repg">${F('rAgent_'+k,'Agent remplaçant','text',r.agent,'list="dlAgents"')}<label>Prestation<select name="rPrest_${k}">${opt(S.cfg.prestations.map(p=>p.nom),pn)}</select></label>
+   <label>Rémunération<select name="rMode_${k}"><option value="Horaire"${md==='Horaire'?' selected':''}>En heures</option><option value="Forfait"${md==='Forfait'?' selected':''}>Au forfait</option></select></label>
+   ${F('rForfait_'+k,'Forfait par jour (€)','number',r.rForfait??(p?.mode==='Forfait'?r2(num(p?.forfait)):''),'step="0.01" min="0"')}
+   ${F('rDebut_'+k,'Heure de début','time',r.rDebut)}${F('rFin_'+k,'Heure de fin','time',r.rFin)}${F('rNb_'+k,'Nb de jours remplacés','number',r.rNb,'step="1" min="1"')}
+   ${F('hAjout_'+k,'Heures à ajouter','number',r.hAjout??'','step="0.01" min="0"')}${F('mAjout_'+k,'Montant à ajouter (€)','number',r.mAjout??'','step="0.01" min="0"')}</div><div class="calc rcalc"></div></div>`}
 function absForm(a={}){
-  const trL=!!a.id&&(isTr(a.agent)||isTr(a.remplacant));if(trL)toast(trMsg(isTr(a.agent)?a.agent:a.remplacant));const ro=locked()||trL;
-  const defP=a.prest||S.cfg.prestations.find(p=>norm(p.nom).includes('remplacement'))?.nom||'';
+  const trA=a.id?absTr(a):null;if(trA)toast(trMsg(trA));const ro=locked()||!!trA;
+  const defP=S.cfg.prestations.find(p=>norm(p.nom).includes('remplacement'))?.nom||'';
+  const rs0=remsOf(a);const oldN=rs0.length;const blocks=rs0.length?rs0:(a.id?[]:[{}]);
   openDlg(a.id?"Modifier l'absence":'Déclarer une absence',
   `${F('agent','Agent absent','text',a.agent,'list="dlAgents"')}${F('site','Site','text',a.site,'list="dlSites"')}
    <label class="full">Type d'absence<select name="type">${opt(S.cfg.absences,a.type)}</select></label>
@@ -513,54 +525,62 @@ function absForm(a={}){
    <div class="sec">Heures d'absence (déduction pour l'agent absent)</div>
    <div class="full" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${F('hDebut','Heure de début du poste','time',a.hDebut)}${F('hFin','Heure de fin du poste','time',a.hFin)}${F('nb','Nb de jours de travail manqués','number',a.nb,'step="1" min="1"')}</div>
    ${F('hDeduire',"Heures à déduire à l'agent absent",'number',a.hDeduire??'','step="0.01" min="0"')}${F('dedE',"Montant de forfait à déduire (€)",'number',a.dedE??'','step="0.01" min="0"')}
-   <p class="full mut" style="margin:0;font-size:13px">Calculés automatiquement et modifiables : heures = durée du poste × nb de jours ; montant = même montant que le forfait du remplaçant, ou à défaut forfait mensuel de l'agent ÷ 26 jours × nb de jours. Mettre 0 si rien à déduire.</p>
+   <p class="full mut" style="margin:0;font-size:13px">Calculés automatiquement et modifiables : heures = durée du poste × nb de jours ; montant = forfait par jour du 1er remplaçant (ou forfait mensuel de l'agent ÷ 26) × nb de jours. Mettre 0 si rien à déduire.</p>
    <div class="sec">Remplacement</div>
-   ${F('remplacant','Remplacé par','text',a.remplacant,'list="dlAgents" placeholder="Laisser vide si non remplacé"')}<label>Prestation du remplaçant<select name="prest">${opt(S.cfg.prestations.map(p=>p.nom),defP)}</select></label>
-   <label>Rémunération<select name="rMode"><option value="Horaire"${(a.rMode||prest(defP)?.mode||'Horaire')==='Horaire'?' selected':''}>En heures</option><option value="Forfait"${(a.rMode||prest(defP)?.mode||'Horaire')==='Forfait'?' selected':''}>Au forfait</option></select></label>${F('rForfait','Forfait du remplaçant par jour (€)','number',a.rForfait??(prest(defP)?.mode==='Forfait'?r2(num(prest(defP)?.forfait)):''),'step="0.01" min="0"')}
-   <div class="full" id="rHrs" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${F('rDebut','Heure de début du remplaçant','time',a.rDebut||a.hDebut)}${F('rFin','Heure de fin du remplaçant','time',a.rFin||a.hFin)}${F('rNb','Nb de jours remplacés','number',a.rNb||a.nb,'step="1" min="1"')}</div>
-   ${F('hAjout',"Heures à ajouter à l'agent remplaçant",'number',a.hAjout??'','step="0.01" min="0"')}${F('mAjout',"Montant à ajouter à l'agent remplaçant (€)",'number',a.mAjout??'','step="0.01" min="0"')}
+   <div class="full" id="reps">${blocks.map((r,k)=>repBlock(k,r,defP)).join('')}</div>
+   <div class="full"><button type="button" class="btn" id="addRep">+ Ajouter un remplaçant</button> <span class="mut" style="font-size:13px">Laisser vide si l'agent n'a pas été remplacé.</span></div>
    <div class="full calc" id="rCalc"></div>
    <label class="full">Commentaire<textarea name="comment">${esc(a.comment)}</textarea></label>`,
-  {path:a.id&&'absences/'+a.id,ro,onDel:a.id&&(async()=>{await db.doc('interventions/abs-'+a.id).delete();await db.doc('absences/'+a.id).delete()}),
-   onInput:(v,form)=>{const t=document.activeElement?.name;
+  {path:a.id&&'absences/'+a.id,ro,onDel:a.id&&(async()=>{for(let k=0;k<Math.max(oldN,1);k++)await db.doc('interventions/abs-'+a.id+(k?'-'+(k+1):'')).delete();await db.doc('absences/'+a.id).delete()}),
+   onInput:(v,form)=>{const t=document.activeElement?.name||'';const tk=t.split('_')[0];const init=t===''&&!!a.id;
      if(t==='agent'&&!v.site){const fx=S.fixes.find(x=>norm(x.agent)===norm(v.agent));if(fx)form.site.value=fx.site}
      if((t==='debut'||t==='retour'||t==='agent'||t==='site')&&v.debut&&!a.nb){const fx=S.fixes.find(x=>norm(x.agent)===norm(v.agent)&&norm(x.site)===norm(v.site));
        if(v.retour)form.nb.value=Math.max(1,toDay(v.retour)-toDay(v.debut));
        const m=fx?.horaires?.match(/(\d{1,2})\s*[h:]\s*(\d{0,2})\D+(\d{1,2})\s*[h:]\s*(\d{0,2})/);
        if(m&&!form.hDebut.value){form.hDebut.value=m[1].padStart(2,'0')+':'+(m[2]||'00').padStart(2,'0');form.hFin.value=m[3].padStart(2,'0')+':'+(m[4]||'00').padStart(2,'0')}}
      if(t==='hDeduire')form.hDeduire.dataset.manual=1;
-     else if(!form.hDeduire.dataset.manual&&!(a.id&&a.hDeduire!=null&&t==null))form.hDeduire.value=form.hDebut.value&&form.hFin.value?r2(dur(form.hDebut.value,form.hFin.value)*(num(form.nb.value)||1)):'';
-     {const p0=prest(v.prest);if(t==='prest'&&p0){form.rMode.value=p0.mode||'Horaire';if(p0.mode==='Forfait')form.rForfait.value=r2(num(p0.forfait))}
-      if(t==='rMode'&&form.rMode.value==='Forfait'&&!form.rForfait.value&&p0?.forfait)form.rForfait.value=r2(num(p0.forfait));
-      form.rForfait.closest('label').style.display=v.remplacant&&form.rMode.value==='Forfait'?'':'none';form.rMode.closest('label').style.display=v.remplacant?'':'none'
-      if(['rDebut','rFin','rNb'].includes(t))form[t].dataset.manual=1;
-      if(['hDebut','hFin','nb'].includes(t)||t==='retour'||t==='debut'||t==='agent'||t==='site'){[['hDebut','rDebut'],['hFin','rFin'],['nb','rNb']].forEach(([s,d])=>{if(!form[d].dataset.manual)form[d].value=form[s].value})}
-      form.querySelector('#rHrs').style.display=v.remplacant?'grid':'none';
-      form.rDebut.closest('label').style.display=form.rFin.closest('label').style.display=form.rMode.value==='Forfait'?'none':'';
-      const fo=form.rMode.value==='Forfait';form.hAjout.closest('label').style.display=v.remplacant&&!fo?'':'none';form.mAjout.closest('label').style.display=v.remplacant&&fo?'':'none';
-      const init=t==null&&a.id;
-      if(t==='hAjout')form.hAjout.dataset.manual=1;else if(!form.hAjout.dataset.manual&&!(init&&a.hAjout!=null))form.hAjout.value=form.rDebut.value&&form.rFin.value?r2(dur(form.rDebut.value,form.rFin.value)*(num(form.rNb.value)||1)):'';
-      if(t==='mAjout')form.mAjout.dataset.manual=1;else if(!form.mAjout.dataset.manual&&!(init&&a.mAjout!=null))form.mAjout.value=num(form.rForfait.value)?r2(num(form.rForfait.value)*(num(form.rNb.value)||1)):''}
+     else if(!form.hDeduire.dataset.manual&&!(init&&a.hDeduire!=null))form.hDeduire.value=form.hDebut.value&&form.hFin.value?r2(dur(form.hDebut.value,form.hFin.value)*(num(form.nb.value)||1)):'';
+     const lines=[];
+     form.querySelectorAll('.repb').forEach(b=>{const k=b.dataset.k;const q=n=>b.querySelector(`[name="${n}_${k}"]`);const tb=t.endsWith('_'+k)?tk:'';
+       const p0=prest(q('rPrest').value);
+       if(tb==='rPrest'&&p0){q('rMode').value=p0.mode||'Horaire';if(p0.mode==='Forfait')q('rForfait').value=r2(num(p0.forfait))}
+       if(tb==='rMode'&&q('rMode').value==='Forfait'&&!q('rForfait').value&&p0?.forfait)q('rForfait').value=r2(num(p0.forfait));
+       if(['rDebut','rFin','rNb'].includes(tb))q(tb).dataset.manual=1;
+       [['hDebut','rDebut'],['hFin','rFin'],['nb','rNb']].forEach(([s,d])=>{if(!q(d).dataset.manual&&!(init&&q(d).value)&&(!q(d).value||['hDebut','hFin','nb','debut','retour'].includes(t)))q(d).value=form[s].value});
+       const fo=q('rMode').value==='Forfait';
+       q('rForfait').closest('label').style.display=fo?'':'none';q('mAjout').closest('label').style.display=fo?'':'none';
+       ['rDebut','rFin','hAjout'].forEach(n=>q(n).closest('label').style.display=fo?'none':'');
+       const ex=(a.remps||[])[k]||(k==0&&!a.remps?rs0[0]:null);
+       if(tb==='hAjout')q('hAjout').dataset.manual=1;else if(!q('hAjout').dataset.manual&&!(init&&ex?.hAjout!=null))q('hAjout').value=q('rDebut').value&&q('rFin').value?r2(dur(q('rDebut').value,q('rFin').value)*(num(q('rNb').value)||1)):'';
+       if(tb==='mAjout')q('mAjout').dataset.manual=1;else if(!q('mAjout').dataset.manual&&!(init&&ex?.mAjout!=null))q('mAjout').value=num(q('rForfait').value)?r2(num(q('rForfait').value)*(num(q('rNb').value)||1)):'';
+       const ag=q('rAgent').value.trim();const c=intCalc({hDebut:q('rDebut').value,hFin:q('rFin').value,nb:q('rNb').value,mode:q('rMode').value,forfait:q('rForfait').value,hTot:q('hAjout').value,fTot:q('mAjout').value});
+       const txt=!ag?'Indiquez le nom du remplaçant.':!p0?'Choisissez la prestation.':fo?`À ajouter à ${ag} : ${fE(c.forfait)}`:`À ajouter à ${ag} : ${fH(c.heures)} h`;b.querySelector('.rcalc').textContent=txt;if(ag&&p0)lines.push(txt)});
      if(t==='dedE')form.dedE.dataset.manual=1;
-     else if(!form.dedE.dataset.manual&&!(a.id&&a.dedE!=null&&t==null))form.dedE.value=autoDedE(v,form);
-     const p=prest(v.prest);const has=!!v.remplacant;
-     const rm=form.rMode.value;const c=intCalc({...v,hDebut:form.rDebut.value,hFin:form.rFin.value,nb:form.rNb.value,mode:rm,forfait:form.rForfait.value,hTot:form.hAjout.value,fTot:form.mAjout.value});
-     form.querySelector('#rCalc').textContent=`Déduction agent absent : ${fH(num(form.hDeduire.value))} h et ${fE(num(form.dedE.value))}. `+(!has?'Pas de remplaçant : aucune intervention créée.':!p?'Choisissez la prestation du remplaçant.':rm==='Forfait'?`À ajouter au remplaçant : ${fE(c.forfait)} (ajouté dans Interventions).`:`À ajouter au remplaçant : ${fH(c.heures)} h (ajoutées dans Interventions).`)},
-   onSave:async v=>{if(isTr(v.agent)||isTr(v.remplacant)){toast(trMsg(isTr(v.agent)?v.agent:v.remplacant));return false}
+     else if(!form.dedE.dataset.manual&&!(init&&a.dedE!=null))form.dedE.value=autoDedE(v,form);
+     form.querySelector('#rCalc').textContent=`Déduction agent absent : ${fH(num(form.hDeduire.value))} h et ${fE(num(form.dedE.value))}. `+(lines.length?lines.join(' · ')+' (ajouté dans Interventions).':'Pas de remplaçant : aucune intervention créée.')},
+   onSave:async v=>{const n=[...document.querySelectorAll('#dform .repb')].map(b=>b.dataset.k);
+     const remps=n.map(k=>({agent:(v['rAgent_'+k]||'').trim(),prest:v['rPrest_'+k],rMode:v['rMode_'+k],rForfait:v['rForfait_'+k]===''?null:num(v['rForfait_'+k]),rDebut:v['rDebut_'+k],rFin:v['rFin_'+k],rNb:num(v['rNb_'+k])||num(v.nb)||1,
+       hAjout:v['rMode_'+k]==='Horaire'&&v['hAjout_'+k]!==''?num(v['hAjout_'+k]):null,mAjout:v['rMode_'+k]==='Forfait'&&v['mAjout_'+k]!==''?num(v['mAjout_'+k]):null})).filter(r=>r.agent);
+     const tr=[v.agent,...remps.map(r=>r.agent)].find(isTr);if(tr){toast(trMsg(tr));return false}
      if(!v.agent||!v.debut||!v.type){toast("Agent, type d'absence et date de début sont obligatoires");return false}
      if(v.retour&&v.retour<=v.debut){toast('La date de retour doit être après la date de début');return false}
-     if(v.remplacant&&v.rMode==='Horaire'&&(!v.rDebut||!v.rFin)&&v.hAjout===''){toast('Renseignez les heures du remplaçant');return false}
-     if(v.remplacant&&v.rMode==='Forfait'&&!num(v.rForfait)&&v.mAjout===''){toast('Indiquez le forfait du remplaçant');return false}
+     for(const r of remps){if(!prest(r.prest)){toast('Choisissez la prestation de '+r.agent);return false}
+       if(r.rMode==='Horaire'&&(!r.rDebut||!r.rFin)&&r.hAjout==null){toast('Renseignez les heures de '+r.agent);return false}
+       if(r.rMode==='Forfait'&&!r.rForfait&&r.mAjout==null){toast('Indiquez le forfait de '+r.agent);return false}}
      const mois=v.debut.slice(0,7);const ref=a.id?db.doc('absences/'+a.id):db.collection('absences').doc();
-     const p=prest(v.prest);
      await ensureAgent(v.agent);await ensureSite(v.site);
-     await ref.set({...v,nb:num(v.nb)||1,hDeduire:v.hDeduire===''?r2(dur(v.hDebut,v.hFin)*(num(v.nb)||1)):num(v.hDeduire),dedE:num(v.dedE),rForfait:num(v.rForfait),rNb:num(v.rNb)||num(v.nb)||1,hAjout:v.rMode==='Horaire'&&v.hAjout!==''?num(v.hAjout):null,mAjout:v.rMode==='Forfait'&&v.mAjout!==''?num(v.mAjout):null,mois});
-     const iref=db.doc('interventions/abs-'+ref.id);
-     if(v.remplacant&&p){await ensureAgent(v.remplacant);
-       const fo=v.rMode==='Forfait';const rNb=num(v.rNb)||num(v.nb)||1;const hT=!fo&&v.hAjout!==''?num(v.hAjout):null,fT=fo&&v.mAjout!==''?num(v.mAjout):null;const c=intCalc({...v,hDebut:v.rDebut,hFin:v.rFin,nb:rNb,mode:v.rMode,forfait:v.rForfait,hTot:hT,fTot:fT});
-       await iref.set({mois,date:v.debut,dateFin:v.retour&&toDay(v.retour)-1>toDay(v.debut)?fromDay(toDay(v.retour)-1):'',agent:v.remplacant,site:v.site,prest:p.nom,mode:v.rMode,forfait:fo?num(v.rForfait):0,hDebut:fo?'':v.rDebut,hFin:fo?'':v.rFin,nb:rNb,hTot:hT,fTot:fT,heures:c.heures,total:c.forfait,absenceId:ref.id,comment:`Remplacement de ${v.agent} (${v.type})`})}
-     else await iref.delete();
-     toast(v.remplacant&&p?'Absence enregistrée · déduction et intervention du remplaçant créées':'Absence enregistrée · déduction enregistrée')}});
+     await ref.set({agent:v.agent,site:v.site,type:v.type,debut:v.debut,retour:v.retour,hDebut:v.hDebut,hFin:v.hFin,nb:num(v.nb)||1,
+       hDeduire:v.hDeduire===''?r2(dur(v.hDebut,v.hFin)*(num(v.nb)||1)):num(v.hDeduire),dedE:num(v.dedE),comment:v.comment,remps,remplacant:remps.map(r=>r.agent).join(', '),prest:remps[0]?.prest||'',valide:!!a.valide,mois});
+     for(let k=0;k<Math.max(oldN,remps.length,1);k++){const iref=db.doc('interventions/abs-'+ref.id+(k?'-'+(k+1):''));const r=remps[k];
+       if(!r){await iref.delete();continue}
+       await ensureAgent(r.agent);const p=prest(r.prest);const fo=r.rMode==='Forfait';const c=repCalc(r,v);
+       const oldI=(await iref.get()).data();
+       await iref.set({valide:!!oldI?.valide,mois,date:v.debut,dateFin:v.retour&&toDay(v.retour)-1>toDay(v.debut)?fromDay(toDay(v.retour)-1):'',agent:r.agent,site:v.site,prest:p.nom,mode:r.rMode,forfait:fo?num(r.rForfait):0,hDebut:fo?'':r.rDebut,hFin:fo?'':r.rFin,nb:r.rNb,hTot:fo?null:r.hAjout,fTot:fo?r.mAjout:null,heures:c.heures,total:c.forfait,absenceId:ref.id,comment:`Remplacement de ${v.agent} (${v.type})`})}
+     toast(remps.length?`Absence enregistrée · ${remps.length} intervention(s) de remplacement créée(s)`:'Absence enregistrée · déduction enregistrée')}});
+  const f=$('#dform');let nk=blocks.length;
+  const add=()=>{$('#reps').insertAdjacentHTML('beforeend',repBlock(nk++,null,defP));if(ro)return;f.oninput?.();$('#reps .repb:last-child [name^=rAgent]').focus()};
+  $('#addRep').onclick=add;if(ro)$('#addRep').disabled=true;
+  f.addEventListener('click',e=>{const b=e.target.closest('[data-rmrep]');if(!b||ro)return;b.closest('.repb').remove();f.oninput?.()});
 }
 function intForm(i={}){
   if(i.absenceId){const a=S.abs.find(x=>x.id===i.absenceId);if(a){toast("Ligne créée depuis une absence : modifiez l'absence");absForm(a);return}}
@@ -591,7 +611,7 @@ function intForm(i={}){
      const fo=v.mode==='Forfait';const nb=num(fo?v.nbF:v.nb)||1;const hT=!fo&&v.hTot!==''?num(v.hTot):null;const c=intCalc({...v,mode:v.mode,nb,hTot:hT});
      if(fo&&!num(v.forfait)){toast('Indiquez le montant du forfait');return false}
      if(v.dateFin&&v.dateFin<v.date){toast('La date de fin est avant la date de début');return false}
-     const doc={mois:v.date.slice(0,7),date:v.date,dateFin:v.dateFin&&v.dateFin!==v.date?v.dateFin:'',agent:v.agent,site:v.site,prest:p.nom,mode:v.mode,forfait:fo?num(v.forfait):0,hDebut:fo?'':v.hDebut,hFin:fo?'':v.hFin,nb,hTot:hT,heures:c.heures,total:c.forfait,comment:v.comment};
+     const doc={valide:!!i.valide,mois:v.date.slice(0,7),date:v.date,dateFin:v.dateFin&&v.dateFin!==v.date?v.dateFin:'',agent:v.agent,site:v.site,prest:p.nom,mode:v.mode,forfait:fo?num(v.forfait):0,hDebut:fo?'':v.hDebut,hFin:fo?'':v.hFin,nb,hTot:hT,heures:c.heures,total:c.forfait,comment:v.comment};
      if(!fo&&(!v.hDebut||!v.hFin)&&hT==null){toast("Renseignez les heures de début et de fin, ou le total d'heures");return false}
      await ensureAgent(v.agent);await ensureSite(v.site);
      await (i.id?db.doc('interventions/'+i.id).set(doc):db.collection('interventions').add(doc));
@@ -637,8 +657,8 @@ async function exportExcel(){
   const wb=XLSX.utils.book_new();const add=(n,a)=>{const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map(()=>({wch:18}));XLSX.utils.book_append_sheet(wb,ws,n)};
   add('Récap paie',[["Transféré pour paie","Agent","Contrat","H. mensuelles fixes","H. absence déduites","Forfaits fixes (€)","Déduction forfait absences (€)","J. congés payés","J. maladie/AT","J. autres absences","H. interventions & rempl.","Forfaits interventions (€)","Total heures","Total forfaits (€)","Pointage validé","Informations"],...recapRows().map(r=>[isTr(r.agent)?'Oui':'',r.agent,r.contrat,r2(r.hMois),-r2(r.ded),r2(r.fFix),-r2(r.dedE),r.cp,r.mal,r.aut,r2(r.hInt),r2(r.fInt),r2(r.hMois-r.ded+r.hInt),r2(r.fFix-r.dedE+r.fInt),r.lignes?`${r.pt}/${r.lignes}`:'',r.infos.join(' | ')])]);
   add('Sites fixes',[["Agent","Contrat","Groupe","Site","Jours et horaires","Repos","H/semaine","H/mois","Forfait (€)","Information complémentaire","Pointage validé"],...S.fixes.map(f=>[f.agent,f.contrat,f.groupe,f.site,f.horaires,f.repos,num(f.hSem),num(f.hMois),num(f.forfait),[f.info,...S.abs.filter(a=>norm(a.agent)===norm(f.agent)&&norm(a.site)===norm(f.site)&&absDaysIn(a,S.M)>0).map(a=>`${a.type} ${fD(a.debut)}${a.retour?' → '+fD(a.retour):''}`)].filter(Boolean).join(' | '),f.pointage?'Oui':''])]);
-  add('Absences',[["Agent absent","Site","Type","Début","Retour","Jours ce mois","H. déduites","Forfait déduit (€)","Remplacé par","Prestation","Heures","Forfait (€)","Commentaire"],...absOfMonth().map(a=>{const c=a.remplacant?intCalc(absRep(a)):{heures:'',forfait:''};return[a.agent,a.site,a.type,fD(a.debut),fD(a.retour),absDaysIn(a,S.M),-absDedIn(a,S.M),-absDedEIn(a,S.M),a.remplacant,a.prest,c.heures,c.forfait,a.comment]})]);
-  add('Interventions',[["Date de début","Date de fin","Agent","Site","Prestation","Mode","Début","Fin","Nb","Total heures","Forfait (€)","Commentaire"],...S.int.slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(i=>{const c=intCalc(i);return[fD(i.date),fD(i.dateFin),i.agent,i.site,i.prest,c.mode,i.hDebut,i.hFin,num(i.nb)||1,c.heures,c.forfait,i.comment]})]);
+  add('Absences',[["Agent absent","Site","Type","Début","Retour","Jours ce mois","H. déduites","Forfait déduit (€)","Remplacé par","Prestation","Heures","Forfait (€)","Commentaire","Validé"],...absOfMonth().map(a=>{const rs=remsOf(a);const cs=rs.map(r=>repCalc(r,a));return[a.agent,a.site,a.type,fD(a.debut),fD(a.retour),absDaysIn(a,S.M),-absDedIn(a,S.M),-absDedEIn(a,S.M),rs.map(r=>r.agent).join(', '),rs.map(r=>r.prest).join(', '),r2(cs.reduce((s,c)=>s+c.heures,0)),r2(cs.reduce((s,c)=>s+c.forfait,0)),a.comment,a.valide?'Oui':'']})]);
+  add('Interventions',[["Date de début","Date de fin","Agent","Site","Prestation","Mode","Début","Fin","Nb","Total heures","Forfait (€)","Commentaire","Validé"],...S.int.slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(i=>{const c=intCalc(i);return[fD(i.date),fD(i.dateFin),i.agent,i.site,i.prest,c.mode,i.hDebut,i.hFin,num(i.nb)||1,c.heures,c.forfait,i.comment,i.valide?'Oui':'']})]);
   const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
   try{await downloads.save({filename:`Paie MADY PROCLEAN ${mLabel(S.M)}.xlsx`,data:new Uint8Array(out)});toast('Fichier Excel enregistré')}catch(e){if(e?.code!=='declined')toast("Export impossible : "+(e?.message||e?.code))}
 }
@@ -690,138 +710,24 @@ function agentPdf(name){
     fx.map(f=>[f.site+(f.groupe?' ('+f.groupe+')':''),f.horaires||'',f.repos||'',fH(num(f.hMois)),fE(num(f.forfait)),f.pointage?'Validé':'À valider',f.info||'']),'Aucun site fixe ce mois-ci.');
   const ab=absOfMonth().filter(a=>norm(a.agent)===n);
   sec('Absences',ab.length+' absence(s)');table([['Type',95,'l'],['Site',140,'l'],['Du',60,'l'],['Retour',60,'l'],['Jours ce mois',62,'r'],['Heures déduites',72,'r'],['Forfait déduit',72,'r'],['Remplacé par',0,'l']],
-    ab.map(a=>[a.type||'',a.site||'',fD(a.debut),a.retour?fD(a.retour):'en cours',String(absDaysIn(a,S.M)),absDedIn(a,S.M)?'-'+fH(absDedIn(a,S.M)):'–',absDedEIn(a,S.M)?'-'+fE(absDedEIn(a,S.M)):'–',a.remplacant||'Non remplacé']),'Aucune absence ce mois-ci.');
+    ab.map(a=>[a.type||'',a.site||'',fD(a.debut),a.retour?fD(a.retour):'en cours',String(absDaysIn(a,S.M)),absDedIn(a,S.M)?'-'+fH(absDedIn(a,S.M)):'–',absDedEIn(a,S.M)?'-'+fE(absDedEIn(a,S.M)):'–',remsOf(a).map(r=>r.agent).join(', ')||'Non remplacé']),'Aucune absence ce mois-ci.');
   const iv=S.int.filter(i=>norm(i.agent)===n).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   sec('Interventions et remplacements',iv.length+' ligne(s)');table([['Date',95,'l'],['Site',140,'l'],['Prestation',110,'l'],['Horaires',70,'l'],['Heures',50,'r'],['Forfait',65,'r'],['Commentaire',0,'l']],
     iv.map(i=>{const c=intCalc(i);return[fD(i.date)+(i.dateFin?' -> '+fD(i.dateFin):''),i.site||'',(i.prest||'')+(i.absenceId?' (auto)':''),i.hDebut?i.hDebut+' - '+(i.hFin||''):'',c.mode==='Horaire'?fH(c.heures):'',c.mode==='Forfait'?fE(c.forfait):'',i.comment||'']}),'Aucune intervention ce mois-ci.');
   foot();return buildPdf(pages)}
 async function agentPdfSave(name){try{const data=agentPdf(name);if(!data)return;await downloads.save({filename:`Détail paie ${name} ${mLabel(S.M)}.pdf`,data});toast('PDF enregistré')}catch(e){if(e?.code!=='declined')toast('PDF impossible : '+(e?.message||e?.code))}}
 
-// ---------- Pointages (connexion à l'appli de pointage, Google Apps Script)
-const PT_URL_DEFAUT='https://script.google.com/macros/s/AKfycbznk7-bSC-wgeUWUeqKfMd4a1Zpbud5F2WngGFwpDdigeEHoBAkzl6rgjBw3O-wySEFgA/exec';
-const ptCfg=()=>{try{return JSON.parse(localStorage.getItem('paiePtCfg')||'null')||{url:PT_URL_DEFAUT,pwd:''}}catch(e){return{url:PT_URL_DEFAUT,pwd:''}}};
-const ptCfgSet=c=>{try{localStorage.setItem('paiePtCfg',JSON.stringify(c))}catch(e){}};
-const PT={};// cache par mois : {loading,err,lignes,vac,le}
-const NKC=new Map();const nk=s=>{s=String(s||'');let v=NKC.get(s);if(v===undefined){v=s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean).sort().join(' ');NKC.set(s,v)}return v};
-const hm=(h,m)=>String(+h).padStart(2,'0')+':'+String(+(m||0)).padStart(2,'0');
-const ptPrevu=s=>{const m=String(s||'').match(/(\d{1,2})\s*[h:]\s*(\d{0,2})\D+(\d{1,2})\s*[h:]\s*(\d{0,2})/);return m?[hm(m[1],m[2]),hm(m[3],m[4])]:['','']};
-const ptHeure=s=>{const m=String(s||'').match(/(\d{1,2})\s*[h:]\s*(\d{2})/);return m?hm(m[1],m[2]):''};
-const addDay=(d,n)=>fromDay(toDay(d)+n);
-const PRESENT=['Présent','Retard','Pointage incomplet'];
-async function ptApi(action,data){const c=ptCfg();
-  let r;try{r=await fetch(c.url,{method:'POST',body:JSON.stringify({action,pwd:c.pwd,...data})})}catch(e){throw new Error("Connexion impossible à l'appli de pointage. Vérifiez internet.")}
-  const j=await r.json().catch(()=>{throw new Error("Réponse illisible de l'appli de pointage (vérifiez l'adresse dans la configuration).")});
-  if(!j.ok)throw new Error(j.error||'Erreur appli de pointage');return j}
-async function ptLoad(){const M=S.M;if(!M)return;const c=ptCfg();if(!c.pwd){ptCfgForm();return}
-  const[du,au]=monthBounds(M).map(fromDay);PT[M]={loading:true};render();
-  try{const[rp,ad]=await Promise.all([ptApi('admin_rapport',{du,au,mode:'tous',id:''}),ptApi('admin',{du,au}).catch(()=>null)]);
-    PT[M]={lignes:rp.lignes||[],vac:ad?.vacations||[],le:new Date()}}
-  catch(e){PT[M]={err:e.message};if(/mot de passe|essais/i.test(e.message))toast("Mot de passe de l'appli de pointage refusé")}
-  render()}
-function ptCfgForm(){const c=ptCfg();
-  openDlg("Connexion à l'appli de pointage",`<p class="full mut" style="margin:0;font-size:14px">L'appli paie lit les pointages du mois avec le mot de passe de l'espace admin du pointage. Il est gardé uniquement sur cet ordinateur.</p>
-   ${F('pwd',"Mot de passe admin de l'appli de pointage",'password',c.pwd,'class="full" autocomplete="off"')}
-   <details class="full"><summary class="mut" style="cursor:pointer;font-size:13px">Adresse du serveur (à ne changer que si vous redéployez l'appli de pointage)</summary>${F('url','Adresse Google Apps Script','url',c.url,'class="full"')}</details>`,
-  {onSave:async v=>{if(!v.pwd){toast('Indiquez le mot de passe');return false}const old=ptCfg();ptCfgSet({url:v.url||PT_URL_DEFAUT,pwd:v.pwd});
-    try{await ptApi('admin',{})}catch(e){ptCfgSet(old);toast(e.message);return false}
-    Object.keys(PT).forEach(k=>delete PT[k]);toast('Appli de pointage connectée');if(S.tab==='pt')ptLoad();else render()}})}
-
-// nom côté paie (agent / site) à partir du nom côté pointage
-// index des noms et des données de la paie, recalculés seulement quand elles changent
-let IX=null;
-function ptIndex(){if(IX&&IX.ag===S.agents&&IX.si===S.sites&&IX.f===S.fixes&&IX.a===S.abs&&IX.i===S.int)return IX;
-  const A=new Map(),Si=new Map(),Fx=new Map(),Ab=new Map(),Rp=new Map(),In=new Map();
-  S.fixes.forEach(f=>{if(!A.has(nk(f.agent)))A.set(nk(f.agent),f.agent);if(!Si.has(nk(f.site)))Si.set(nk(f.site),f.site);const k=nk(f.agent)+'|'+nk(f.site);if(!Fx.has(k))Fx.set(k,f)});
-  S.agents.forEach(a=>A.set(nk(a.nom),a.nom));S.sites.forEach(x=>Si.set(nk(x.nom),x.nom));
-  const push=(m,k,v)=>{const t=m.get(k);t?t.push(v):m.set(k,[v])};
-  S.abs.forEach(a=>{push(Ab,nk(a.agent),a);if(a.remplacant)push(Rp,nk(a.remplacant)+'|'+nk(a.site),a)});
-  S.int.forEach(i=>push(In,nk(i.agent)+'|'+nk(i.site),i));
-  return IX={ag:S.agents,si:S.sites,f:S.fixes,a:S.abs,i:S.int,A,Si,Fx,Ab,Rp,In}}
-const pAgent=n=>ptIndex().A.get(nk(n))||null;
-const pSite=n=>ptIndex().Si.get(nk(n))||null;
-const inAbs=(a,d)=>d>=a.debut&&(!a.retour||d<a.retour);
-let PTM=null;
-function ptAnalyse(){const P=PT[S.M];if(!P?.lignes)return null;const X=ptIndex();
-  if(PTM&&PTM.P===P&&PTM.X===X)return PTM.r;
-  const zone={};(P.vac||[]).forEach(v=>{if(v.zoneA==='HORS ZONE'||v.zoneD==='HORS ZONE')zone[v.date+'|'+nk(v.agent)+'|'+nk(v.site)]=v.distA!=null?v.distA:true});
-  // on ignore les jours d'avant la mise en service du pointage (premier pointage reçu)
-  const debut=P.lignes.reduce((m,l)=>l.arrivee&&(!m||l.date<m)?l.date:m,'');
-  const L=P.lignes.filter(l=>l.statut!=='À venir'&&debut&&l.date>=debut).map(l=>{const ag=pAgent(l.agent),si=pSite(l.site);const[pd,pf]=ptPrevu(l.prevu);const r={...l,ag:ag||l.agent,si:si||l.site,agOk:!!ag,siOk:!!si,pd,pf,arr:ptHeure(l.arrivee),dep:ptHeure(l.depart)};
-    r.ka=nk(r.ag);r.ks=nk(r.si);r.k=r.ka+'|'+r.ks;r.hz=zone[l.date+'|'+nk(l.agent)+'|'+nk(l.site)];return r});
-  const absCouv=l=>(X.Ab.get(l.ka)||[]).some(a=>inAbs(a,l.date));
-  // lignes « hors planning » : pointages non prévus, ou créneau repris par un remplaçant sans site fixe ici
-  L.forEach(l=>{l.hors=l.statut==='Hors planning'||(PRESENT.includes(l.statut)&&/rempla/i.test(l.note||'')&&!X.Fx.has(l.k))});
-  // 1. sites fixes : prévu / réalisé par agent et site
-  const G={},presD={};
-  L.forEach(l=>{if(PRESENT.includes(l.statut))(presD[l.k]??=[]).push(l.date);if(l.hors)return;
-    const g=G[l.k]??={k:l.k,ag:l.ag,si:l.si,agOk:l.agOk,siOk:l.siOk,prevus:0,pres:0,abs:0,absNon:0,ret:0,minRet:0,inc:0,hz:0,minP:0,minT:0};
-    g.prevus++;if(l.pd&&l.pf)g.minP+=dur(l.pd,l.pf)*60;g.minT+=num(l.duree);
-    if(PRESENT.includes(l.statut))g.pres++;if(l.statut==='Retard'){g.ret++;g.minRet+=num(l.retard)}if(l.statut==='Pointage incomplet')g.inc++;if(l.hz)g.hz++;
-    if(l.statut==='Absent'||l.statut==='Remplacé'){g.abs++;if(!absCouv(l))g.absNon++}});
-  const fixes=Object.values(G).map(g=>{const fx=X.Fx.get(g.k);return{...g,fx,ok:!g.absNon&&!g.inc&&!g.hz}}).sort((a,b)=>a.si.localeCompare(b.si)||a.ag.localeCompare(b.ag));
-  // 2. absences détectées (jours absents non encore saisis), regroupées par période
-  const hors=L.filter(l=>l.hors);const horsBy={};hors.forEach(h=>(horsBy[h.date+'|'+h.ks]??=[]).push(h));const used=new Set();
-  const absL=L.filter(l=>(l.statut==='Absent'||l.statut==='Remplacé')&&!absCouv(l)).sort((a,b)=>a.k.localeCompare(b.k)||a.date.localeCompare(b.date));
-  const absP=[];
-  absL.forEach(l=>{const rep=(horsBy[l.date+'|'+l.ks]||[]).find(h=>h.ka!==l.ka&&!used.has(h))||null;if(rep)used.add(rep);
-    const last=absP[absP.length-1];
-    const suite=last&&last.l0.k===l.k&&(last.rep?.ka||'')===(rep?.ka||'')&&!(presD[l.k]||[]).some(d=>d>last.fin&&d<l.date);
-    if(suite){last.fin=l.date;last.jours.push(l);if(rep)last.reps.push(rep)}else absP.push({l0:l,rep,fin:l.date,jours:[l],reps:rep?[rep]:[]})});
-  // 3. interventions hors planning non encore saisies
-  const intP=hors.filter(h=>!used.has(h)).map(h=>{const deja=(X.In.get(h.k)||[]).some(i=>h.date>=i.date&&h.date<=(i.dateFin||i.date))||(X.Rp.get(h.k)||[]).some(a=>inAbs(a,h.date));return{...h,deja}});
-  const anom=L.filter(l=>l.hz||l.statut==='Pointage incomplet'||l.statut==='Retard');
-  const r={L,fixes,absP,intP,anom,P,debut};PTM={P,X,r};return r}
-const ptPending=()=>{const A=ptAnalyse();return A?A.absP.length+A.intP.filter(i=>!i.deja).length+A.fixes.filter(g=>g.fx&&!g.fx.pointage&&g.ok).length:0};
-
-function vPt(){const c=ptCfg();const P=PT[S.M];
-  const head=`<div class="tools"><h2>Pointages · ${esc(mLabel(S.M))}</h2>${c.pwd?`<button class="btn pri" data-a="ptLoad"${P?.loading?' disabled':''}>${P?.loading?'Chargement…':P?.lignes?'Actualiser les pointages':'Charger les pointages du mois'}</button>`:''}<button class="btn" data-a="ptCfg">${c.pwd?'Connexion':"Connecter l'appli de pointage"}</button></div>`;
-  if(!c.pwd)return head+`<div class="empty"><strong>Appli de pointage pas encore connectée</strong>Cliquez sur « Connecter l'appli de pointage » et saisissez le mot de passe de l'espace admin du pointage.<br>Ensuite, les heures pointées, les absences et les interventions hors planning du mois arrivent ici, prêtes à être ajoutées à la paie.</div>`;
-  if(!P||P.loading)return head+`<div class="empty"><strong>${P?.loading?'Lecture des pointages…':'Pointages non chargés'}</strong>${P?.loading?'':'Cliquez sur « Charger les pointages du mois ».'}</div>`;
-  if(P.err)return head+`<div class="banner lock">${esc(P.err)}</div>`;
-  const A=ptAnalyse();const L_=locked();const dis=n=>L_||isTr(n)?' disabled':'';
-  const unk=(ok,t)=>ok?'':` <span class="chip abs" title="Nom inconnu dans la paie : il sera créé, ou corrigez l'orthographe dans l'appli de pointage">${t} inconnu</span>`;
-  const hz=l=>l.hz?` <span class="chip abs">Hors zone${typeof l.hz==='number'?' · '+(l.hz>=1000?(l.hz/1000).toFixed(1).replace('.',',')+' km':l.hz+' m'):''}</span>`:'';
-  const mH=m=>fH(r2(m/60));
-  const nAbs=A.absP.length,nInt=A.intP.filter(i=>!i.deja).length,nVal=A.fixes.filter(g=>g.fx&&!g.fx.pointage&&g.ok).length;
-  // sites fixes
-  const fx=A.fixes.map(g=>{const pb=[g.absNon?`<span class="chip abs">${g.absNon} absence(s) à saisir</span>`:'',g.inc?`<span class="chip abs">${g.inc} pointage(s) incomplet(s)</span>`:'',g.hz?`<span class="chip abs">${g.hz} hors zone</span>`:'',g.ret?`<span class="chip">${g.ret} retard(s) · ${g.minRet} min</span>`:'',!g.fx?'<span class="chip">Pas de ligne « Sites fixes » ce mois</span>':''].join(' ');
-    const act=!g.fx?'':g.fx.pointage?'<span class="chip ok">Validé</span>':`<button class="btn${g.ok?' pri':''}" data-pxv="${esc(g.fx.id)}"${dis(g.ag)}>${g.ok?'Valider':'Valider quand même'}</button>`;
-    return `<tr><td><b>${esc(g.ag)}</b>${unk(g.agOk,'Agent')}</td><td>${esc(g.si)}${unk(g.siOk,'Site')}</td><td class="num">${g.prevus}</td><td class="num">${g.pres}</td><td class="num">${g.abs||'–'}</td><td class="num">${mH(g.minP)}</td><td class="num">${mH(g.minT)}</td><td class="num">${g.fx?fH(num(g.fx.hMois)):'–'}</td><td>${pb||'<span class="chip ok">Conforme</span>'}</td><td class="nw">${act}</td></tr>`}).join('');
-  // absences
-  const ab=A.absP.map((p,i)=>{const l=p.l0;return `<tr><td><b>${esc(l.ag)}</b>${unk(l.agOk,'Agent')}</td><td>${esc(l.si)}</td><td class="nw">${esc(fD(l.date))}${p.fin!==l.date?' → '+esc(fD(p.fin)):''}</td><td class="num">${p.jours.length}</td><td class="nw">${esc(l.pd&&l.pf?l.pd+' – '+l.pf:l.prevu||'')}</td><td>${p.rep?esc(p.rep.ag)+unk(p.rep.agOk,'Agent'):'<span class="mut">Personne n\'a pointé à sa place</span>'}</td><td>${esc(l.note||'')}</td><td class="nw"><button class="btn pri" data-pxa="${i}"${dis(l.ag)}>Déclarer l'absence</button></td></tr>`}).join('');
-  // interventions
-  const it=A.intP.map((h,i)=>`<tr${h.deja?' style="opacity:.55"':''}><td class="nw">${esc(fD(h.date))}</td><td><b>${esc(h.ag)}</b>${unk(h.agOk,'Agent')}</td><td>${esc(h.si)}${unk(h.siOk,'Site')}</td><td class="nw">${esc(h.arr||'?')} – ${esc(h.dep||'?')}${hz(h)}</td><td class="num">${h.duree!=null&&h.duree!==''?mH(num(h.duree)):'–'}</td><td class="nw">${h.deja?'<span class="chip ok">Déjà dans la paie</span>':!h.dep?'<span class="chip abs">Départ non pointé</span> ':''}${h.deja?'':`<button class="btn pri" data-pxi="${i}"${dis(h.ag)}>Ajouter l'intervention</button>`}</td></tr>`).join('');
-  const an=A.anom.map(l=>`<tr><td class="nw">${esc(fD(l.date))}</td><td><b>${esc(l.ag)}</b></td><td>${esc(l.si)}</td><td class="nw">${esc(l.prevu||'')}</td><td class="nw">${esc(l.arr||'–')} – ${esc(l.dep||'–')}</td><td>${l.statut==='Retard'?`<span class="chip">Retard +${num(l.retard)} min</span>`:l.statut==='Pointage incomplet'?'<span class="chip abs">Pointage incomplet</span>':''}${hz(l)}</td><td>${esc(l.note||'')}</td></tr>`).join('');
-  const sec=(t,sub,body,cols,vide)=>`<h3 style="margin:22px 0 6px">${t}</h3><p class="mut" style="margin:0 0 10px;font-size:13px">${sub}</p>${body?`<div class="scroll"><table><thead><tr>${cols.map(c=>`<th${c[1]?' class="num"':''}>${c[0]}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`:`<p class="mut">${vide}</p>`}`;
-  return head+(L_?'<div class="banner lock">Mois clôturé : rouvrez-le pour ajouter des éléments à la paie.</div>':'')+
-  `<p class="mut" style="margin:-4px 0 12px;font-size:13px">Pointages lus le ${esc(P.le.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}))}.${A.debut&&A.debut>S.M+'-01'?` Premier pointage reçu le ${esc(fD(A.debut))} : les jours d'avant sont ignorés.`:''}${!A.debut?' Aucun pointage reçu sur ce mois.':''} Rien n'est ajouté à la paie sans votre clic : chaque bouton ouvre le formulaire pré-rempli, à vérifier puis enregistrer.</p>
-  <div class="kpis"><div class="kpi"><b>${nVal}</b><span>pointage(s) conforme(s) à valider</span></div><div class="kpi"><b>${nAbs}</b><span>absence(s) détectée(s) à déclarer</span></div><div class="kpi"><b>${nInt}</b><span>intervention(s) hors planning à ajouter</span></div><div class="kpi"><b>${A.anom.length}</b><span>anomalie(s) : retards, hors zone, incomplets</span></div></div>`+
-  sec('Sites fixes : prévu / pointé',`Heures prévues au planning du pointage et heures réellement pointées, par agent et par site. « Valider » coche « Pointage validé » dans Sites fixes.${nVal>1?` <button class="btn" data-a="ptValAll"${L_?' disabled':''}>Valider les ${nVal} lignes conformes</button>`:''}`,fx,[['Agent'],['Site'],['Créneaux prévus',1],['Présences',1],['Absences',1],['H. prévues',1],['H. pointées',1],['H/mois paie',1],['Contrôle'],['']],'Aucun créneau planifié ce mois dans l\'appli de pointage.')+
-  sec('Absences détectées',"Créneaux prévus sans pointage, pas encore déclarés dans « Absences ». Si quelqu'un a pointé à la place sur le même site et le même jour, il est proposé comme remplaçant. Choisissez le type d'absence dans le formulaire.",ab,[['Agent absent'],['Site'],['Dates'],['Jours',1],['Horaires prévus'],['Remplacé par'],['Remarque'],['']],'Aucune absence à déclarer. 👍')+
-  sec('Interventions hors planning',"Pointages sur un site où l'agent n'était pas prévu (et qui ne sont pas des remplacements). Choisissez la prestation dans le formulaire.",it,[['Date'],['Agent'],['Site'],['Pointé'],['Heures',1],['']],'Aucune intervention hors planning.')+
-  sec('Anomalies à contrôler','Pour information : à vérifier avant de transférer la paie.',an,[['Date'],['Agent'],['Site'],['Prévu'],['Pointé'],['Anomalie'],['Remarque']],'Aucune anomalie. 👍')}
-
-async function ptAction(t){const A=ptAnalyse();if(!A)return;
-  if(t.dataset.pxv){const f=S.fixes.find(x=>x.id===t.dataset.pxv);if(!f||locked())return;if(isTr(f.agent)){toast(trMsg(f.agent));return}
-    t.disabled=true;try{await db.doc('fixes/'+f.id).update({pointage:true});toast(f.agent+' · '+f.site+' : pointage validé')}catch(e){t.disabled=false;toast('Erreur : '+e.message)}return}
-  if(t.dataset.pxa!=null){const p=A.absP[+t.dataset.pxa];if(!p)return;const l=p.l0;
-    absForm({agent:l.ag,site:l.si,debut:l.date,retour:addDay(p.fin,1),hDebut:l.pd,hFin:l.pf,nb:p.jours.length,
-      remplacant:p.rep?.ag||'',rDebut:p.jours.length===1&&p.rep?.arr?p.rep.arr:l.pd,rFin:p.jours.length===1&&p.rep?.dep?p.rep.dep:l.pf,rNb:p.reps.length||'',
-      comment:'Détecté par le pointage'+(p.jours.length>1?' : '+p.jours.map(j=>fD(j.date).slice(0,5)).join(', '):'')});return}
-  if(t.dataset.pxi!=null){const h=A.intP[+t.dataset.pxi];if(!h)return;
-    intForm({date:h.date,agent:h.ag,site:h.si,hDebut:h.arr,hFin:h.dep,nb:1,hTot:h.duree!=null&&h.duree!==''?r2(num(h.duree)/60):null,comment:'Pointage hors planning'+(h.note?' · '+h.note:'')});return}}
-async function ptValAll(){const A=ptAnalyse();if(!A||locked())return;const L=A.fixes.filter(g=>g.fx&&!g.fx.pointage&&g.ok&&!isTr(g.ag));let n=0;
-  for(const g of L){try{await db.doc('fixes/'+g.fx.id).update({pointage:true});n++}catch(e){toast('Erreur : '+e.message);break}}toast(n+' pointage(s) validé(s)')}
-
 // ---------- événements
 document.addEventListener('click',async e=>{
   if(e.target.closest('.trc'))return;
   const t=e.target.closest('button,tr.click');if(!t)return;
   if(t.dataset.t){S.tab=t.dataset.t;render();return}
+  if(t.dataset.va){e.stopPropagation();const[coll,id]=t.dataset.va.split('|');const o=(coll==='absences'?S.abs:S.int).find(x=>x.id===id);
+    if(!o||locked())return;const ag=coll==='absences'?[o.agent,...remsOf(o).map(r=>r.agent)]:[o.agent];const tr=ag.find(isTr);if(tr){toast(trMsg(tr));return}
+    t.disabled=true;try{await db.doc(coll+'/'+id).update({valide:!o.valide})}catch(er){toast('Erreur : '+er.message)}return}
   if(t.dataset.pt){e.stopPropagation();const f=S.fixes.find(x=>x.id===t.dataset.pt);if(f&&isTr(f.agent)){toast(trMsg(f.agent));return}if(f&&!locked()){t.disabled=true;try{await db.doc('fixes/'+f.id).update({pointage:!f.pointage})}catch(er){toast('Erreur : '+er.message)}}return}
   if(t.dataset.delp!=null){S.cfg.prestations.splice(+t.dataset.delp,1);render();return}
   if(t.dataset.e){const id=t.dataset.id;if($('#dlg').open&&t.closest('#dlg'))$('#dlg').close();({recap:()=>recapDetail(id),fix:()=>fixForm(S.fixes.find(x=>x.id===id)),abs:()=>absForm(S.abs.find(x=>x.id===id)),int:()=>intForm(S.int.find(x=>x.id===id)),agent:()=>agentForm(S.agents.find(x=>x.id===id)),site:()=>siteForm(S.sites.find(x=>x.id===id))})[t.dataset.e]();return}
-  if(t.dataset.pxv||t.dataset.pxa!=null||t.dataset.pxi!=null){ptAction(t);return}
   if(t.dataset.reset){t.dataset.reset.split(',').forEach(k=>S[k]=[]);S.q='';S.openF=null;render();return}
   const a=t.dataset.a;if(!a)return;
   if(a==='addFix')fixForm();if(a==='addAbs')absForm();if(a==='addInt')intForm();if(a==='addAgent')agentForm();if(a==='addSite')siteForm();
@@ -833,7 +739,6 @@ document.addEventListener('click',async e=>{
   if(a==='pw')pwForm();if(a==='lockNow')lockNow();
   if(a==='import')$('#fileIn').click();
   if(a==='firstMonth')createMonth(START);
-  if(a==='ptLoad')ptLoad();if(a==='ptCfg')ptCfgForm();if(a==='ptValAll')ptValAll();
   if(a==='addP'){S.cfg.prestations.push({nom:'',mode:'Horaire',forfait:''});render()}
   if(a==='saveCfg'){const ls=id=>$(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
     const cfg={contrats:ls('#tContrats'),groupes:ls('#tGroupes'),absences:ls('#tAbs'),prestations:S.cfg.prestations.filter(p=>p.nom.trim()).map(p=>({nom:p.nom.trim(),mode:p.mode,forfait:p.mode==='Forfait'?num(p.forfait):null}))};
