@@ -68,7 +68,7 @@ tfoot td{font-weight:700;background:var(--panel)}
 .chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--panel);margin:1px 4px 1px 0;white-space:nowrap}
 .chip.abs{background:light-dark(#f8e3e6,#3a2228);color:light-dark(#a3434f,#f0a7b1)}
 .chip.ok{background:var(--okbg);color:var(--ok)}
-tr.trl td{background:light-dark(#f1f4f7,#1a222b)!important;color:var(--mut)}tr.trl td b{color:var(--mut)}
+tr.vok td{background:light-dark(#e6f4ec,#14261c)!important}tr.vok td:first-child{box-shadow:inset 5px 0 0 var(--ok)}.vst{font-size:13px}.vst.ok{color:var(--ok)}.vst.ko{color:light-dark(#a3434f,#f0a7b1)} tr.trl td{background:light-dark(#f1f4f7,#1a222b)!important;color:var(--mut)}tr.trl td b{color:var(--mut)}
 .trc{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}.trc input{width:20px;height:20px;min-height:0}
 .chip.rep{background:light-dark(#e1eef5,#16303d);color:var(--slate)}
 .pt{min-height:34px;min-width:58px;border-radius:99px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;font-size:13px}
@@ -130,7 +130,7 @@ body.locked #lockScr{display:grid}
 #gateForm{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:32px 28px;width:min(400px,100%);text-align:center;box-shadow:0 20px 50px rgba(30,50,70,.15)}
 #gateForm h2{font:600 28px/1.1 "Source Serif 4",serif;margin:0 0 6px}#gateForm input{width:100%;margin:8px 0}#gateForm .btn{width:100%;margin-top:8px}
 /* récap compact : plus de place pour les lignes */
-.kpis.compact{display:flex;flex-wrap:wrap;gap:4px 22px;margin:0 0 6px;padding:5px 12px;background:var(--panel);border-radius:8px}
+.kpis.compact{display:flex;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;gap:4px 22px;margin:0 0 6px;padding:5px 12px;background:var(--panel);border-radius:8px}
 .kpis.compact .kpi{background:none;padding:0;display:flex;align-items:baseline;gap:6px}
 .kpis.compact .kpi b{font:700 15px/1.3 Inter,sans-serif}.kpis.compact .kpi span{font-size:12px}
 main.recap{padding-top:8px}
@@ -142,11 +142,8 @@ main.recap .msl{font-size:11px;white-space:nowrap}
 main.recap .msv{min-height:30px;padding:4px 24px 4px 8px;font-size:13px;max-width:150px}
 main.recap .msv::after{top:5px;right:8px}
 main.recap .filters .btn{min-height:30px;padding:4px 10px}
-main.recap>p.mut{margin:0 0 6px!important}
-main.recap td{padding-top:6px;padding-bottom:6px}
-main.recap td:nth-child(2){white-space:nowrap}
-main.recap>p.mut:last-child{display:none}
-main.recap .kpis.compact{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
+main.recap>p.mut{margin:0 0 6px!important}main.recap>p.mut:last-child{display:none}
+main.recap td{padding-top:6px;padding-bottom:6px}main.recap td:nth-child(2){white-space:nowrap}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--slate);color:var(--prink);padding:12px 18px;border-radius:8px;font-weight:600;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:9}
 #toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
@@ -160,6 +157,7 @@ main.recap .kpis.compact{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
     <select id="moisSel" aria-label="Mois de paie"></select>
     <span id="moisStat" class="chip"></span>
     <span id="syncSt" class="chip" title="État de la synchronisation">…</span>
+    <button class="btn ghost" type="button" data-a="portail" title="Revenir au portail MADY PROCLEAN">← Portail</button>
     <button class="btn pri" id="bNew">+ Nouveau mois</button>
     <button class="btn" id="bLock">Clôturer le mois</button>
     <button class="btn" id="bExport" hidden>Exporter Excel</button>
@@ -210,7 +208,7 @@ function monthTheme(){const r=document.documentElement.style;if(!S.M){['--pri','
 const norm=s=>String(s||'').trim().toLowerCase();
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),3200)};
 
-const S={sort:{},tr:{},agents:[],sites:[],moisList:[],fixes:[],abs:[],int:[],cfg:{contrats:[],groupes:[],absences:[],prestations:[]},M:null,tab:'fixes',q:'',grp:[],fA:[],fS:[],fC:[],fP:[],fX:[],rG:[],rS:[],rA:[],rC:[],rP:[],rX:[],rT:[],aG:[],aS:[],aA:[],aT:[],aR:[],aX:[],aV:[],iG:[],iS:[],iA:[],iP:[],iM:[],iX:[],iV:[],openF:null,ready:{}};
+const S={sort:{},tr:{},agents:[],sites:[],moisList:[],fixes:[],abs:[],int:[],cfg:{contrats:[],groupes:[],absences:[],prestations:[]},M:null,tab:'fixes',q:'',grp:[],fA:[],fS:[],fC:[],fP:[],fX:[],rG:[],rS:[],rA:[],rC:[],rP:[],rV:[],rX:[],rT:[],aG:[],aS:[],aA:[],aT:[],aR:[],aX:[],aV:[],iG:[],iS:[],iA:[],iP:[],iM:[],iX:[],iV:[],openF:null,ready:{}};
 let db=null,downloads=null,unF=null,unI=null,unT=null;
 
 const slug=s=>norm(s).normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'x';
@@ -224,6 +222,8 @@ const site=n=>S.sites.find(s=>norm(s.nom)===norm(n));
 const absDaysIn=(a,id)=>{if(!a.debut)return 0;const[s,e]=monthBounds(id);const st=Math.max(toDay(a.debut),s);const en=Math.min(a.retour?toDay(a.retour)-1:e,e);return Math.max(0,en-st+1)};
 const absOfMonth=()=>S.abs.filter(a=>S.M&&absDaysIn(a,S.M)>0).sort((x,y)=>x.debut<y.debut?-1:1);
 const intCalc=i=>{const p=prest(i.prest);const mode=i.mode||p?.mode||'Horaire';const nb=num(i.nb)||1;return{mode,heures:mode==='Horaire'?((i.hTot!=null&&i.hTot!=='')?r2(num(i.hTot)):r2(dur(i.hDebut,i.hFin)*nb)):0,forfait:mode==='Forfait'?((i.fTot!=null&&i.fTot!=='')?r2(num(i.fTot)):r2(num(i.forfait)*nb)):0}};
+const fixOf=(ag,si)=>S.fixes.find(x=>norm(x.agent)===norm(ag)&&(!si||norm(x.site)===norm(si)))||null;
+const hJourOf=(ag,si)=>{const f=fixOf(ag,si);return f&&num(f.hJour)?num(f.hJour):0};
 const absDed=a=>a.hDeduire!=null&&a.hDeduire!==''?num(a.hDeduire):r2(dur(a.hDebut,a.hFin)*(num(a.nb)||1));
 const absTotDays=a=>a.retour?Math.max(1,toDay(a.retour)-toDay(a.debut)):null;
 const absDedIn=(a,id)=>{const d=absDed(a);if(!d)return 0;const t=absTotDays(a);if(!t)return a.mois===id?d:0;return r2(d*absDaysIn(a,id)/t)};
@@ -290,12 +290,12 @@ function vFixes(){
     .sort((a,b)=>(a.groupe||'').localeCompare(b.groupe||'')||(a.site||'').localeCompare(b.site||'')||(a.agent||'').localeCompare(b.agent||''));
   let g=null,html='';
   for(const f of rows){
-    html+=`<tr class="click${isTr(f.agent)?' trl':''}" data-e="fix" data-id="${esc(f.id)}"><td><b>${esc(f.agent)}</b>${isTr(f.agent)?' <span class="chip ok" title="Transféré pour paie">Transféré · verrouillé</span>':''}</td><td>${esc(f.contrat)}</td><td>${esc(f.groupe)}</td><td>${esc(f.site)}</td><td>${esc(f.horaires)}</td><td>${esc(f.repos)}</td><td class="num">${fH(num(f.hSem))}</td><td class="num">${fH(num(f.hMois))}</td><td class="num">${fE(num(f.forfait))}</td><td style="min-width:220px">${fixInfos(f)}</td><td><button type="button" class="pt${f.pointage?' on':''}" data-pt="${esc(f.id)}" ${locked()||isTr(f.agent)?'disabled':''} aria-label="Pointage validé">${f.pointage?'Oui':'—'}</button></td></tr>`;
+    html+=`<tr class="click${isTr(f.agent)?' trl':''}" data-e="fix" data-id="${esc(f.id)}"><td><b>${esc(f.agent)}</b>${isTr(f.agent)?' <span class="chip ok" title="Transféré pour paie">Transféré · verrouillé</span>':''}</td><td>${esc(f.contrat)}</td><td>${esc(f.groupe)}</td><td>${esc(f.site)}</td><td>${esc(f.horaires)}</td><td>${esc(f.repos)}</td><td class="num">${fH(num(f.hJour))}</td><td class="num">${fH(num(f.hSem))}</td><td class="num">${fH(num(f.hMois))}</td><td class="num">${fE(num(f.forfait))}</td><td style="min-width:220px">${fixInfos(f)}</td><td><button type="button" class="pt${f.pointage?' on':''}" data-pt="${esc(f.id)}" ${locked()||isTr(f.agent)?'disabled':''} aria-label="Pointage validé">${f.pointage?'Oui':'—'}</button></td></tr>`;
   }
   const ok=S.fixes.filter(f=>f.pointage).length;
   return `<div class="tools"><h2>Sites fixes · ${esc(mLabel(S.M))}</h2>${search()}<button class="btn" data-a="import" ${locked()?'disabled':''}>Importer Excel</button><button class="btn pri" data-a="addFix" ${locked()?'disabled':''}>+ Ajouter un agent sur site</button></div>
   ${filt}<p class="mut" style="margin:-4px 0 12px;font-size:13px">${rows.length!==S.fixes.length?`<b>${rows.length}</b> ligne(s) affichée(s) sur ${S.fixes.length} · `:''}Pointages validés : <b>${ok} / ${S.fixes.length}</b>. Les absences et remplacements saisis s'affichent automatiquement dans « Informations complémentaires ».</p>
-  ${rows.length?`<div class="scroll"><table><thead><tr><th>Agent</th><th>Contrat</th><th>Groupe</th><th>Site</th><th>Jours et horaires</th><th>Repos</th><th class="num">H / semaine</th><th class="num">H / mois</th><th class="num">Forfait</th><th>Informations complémentaires</th><th>Pointage validé</th></tr></thead><tbody>${html}</tbody></table></div>`:(S.fixes.length?`<div class="empty"><strong>Aucune ligne ne correspond aux filtres</strong><button class="btn" data-a="resetF">Effacer les filtres</button></div>`:`<div class="empty"><strong>Aucun agent sur site fixe ce mois-ci</strong>Ajoutez une ligne, ou importez votre fichier Excel actuel.</div>`)}`;
+  ${rows.length?`<div class="scroll"><table><thead><tr><th>Agent</th><th>Contrat</th><th>Groupe</th><th>Site</th><th>Jours et horaires</th><th>Repos</th><th class="num">H / jour</th><th class="num">H / semaine</th><th class="num">H / mois</th><th class="num">Forfait</th><th>Informations complémentaires</th><th>Pointage validé</th></tr></thead><tbody>${html}</tbody></table></div>`:(S.fixes.length?`<div class="empty"><strong>Aucune ligne ne correspond aux filtres</strong><button class="btn" data-a="resetF">Effacer les filtres</button></div>`:`<div class="empty"><strong>Aucun agent sur site fixe ce mois-ci</strong>Ajoutez une ligne, ou importez votre fichier Excel actuel.</div>`)}`;
 }
 const fbar=(keys,items)=>{const n=keys.filter(k=>S[k].length).length+(S.q?1:0);return `<div class="filters">${items.join('')}${n?`<button class="btn ghost" data-reset="${keys.join(',')}">Effacer les filtres</button>`:''}</div>`};
 const gOf=s=>site(s)?.groupe||S.fixes.find(f=>f.site===s)?.groupe||'';
@@ -324,28 +324,31 @@ function vInt(){
   ${rows.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Agent</th><th>Site</th><th>Prestation</th><th>Mode</th><th>Horaires</th><th class="num">Nb jours / fois</th><th class="num">Total heures</th><th class="num">Forfait</th><th>Commentaire</th><th>Validé</th></tr></thead><tbody>${html}</tbody><tfoot><tr><td colspan="7">${rows.length!==all.length?'Total de la sélection':'Total du mois'}</td><td class="num">${fH(th)}</td><td class="num">${fE(tf)}</td><td></td><td></td></tr></tfoot></table></div>`:(all.length?`<div class="empty"><strong>Aucune intervention ne correspond aux filtres</strong><button class="btn" data-reset="${IK.join(',')}">Effacer les filtres</button></div>`:`<div class="empty"><strong>Aucune intervention ce mois-ci</strong>Les remplacements déclarés dans « Absences » apparaissent ici automatiquement.</div>`)}`;
 }
 function recapAll(){
-  const R={};const get=n=>{const k=norm(n);return R[k]??=({agent:n,contrat:agent(n)?.contrat||'',hMois:0,ded:0,dedE:0,fFix:0,cp:0,mal:0,aut:0,hInt:0,fInt:0,lignes:0,pt:0,nInt:0,nAbs:0,sites:new Set(),grps:new Set(),infos:[]})};
+  const R={};const get=n=>{const k=norm(n);return R[k]??=({agent:n,contrat:agent(n)?.contrat||'',hMois:0,ded:0,dedE:0,fFix:0,cp:0,mal:0,aut:0,hInt:0,fInt:0,lignes:0,pt:0,nInt:0,nAbs:0,vAbs:0,vInt:0,sites:new Set(),grps:new Set(),infos:[]})};
   const at=(r,s,g)=>{if(s){r.sites.add(s);const gg=g||site(s)?.groupe;if(gg)r.grps.add(gg)}};
   S.fixes.forEach(f=>{const r=get(f.agent);at(r,f.site,f.groupe);r.contrat=f.contrat||r.contrat;r.hMois+=num(f.hMois);r.fFix+=num(f.forfait);r.lignes++;if(f.pointage)r.pt++;if(f.info)r.infos.push(f.site+' : '+f.info)});
-  absOfMonth().forEach(a=>{const r=get(a.agent);at(r,a.site);r.nAbs++;r[absType(a.type)]+=absDaysIn(a,S.M);r.ded+=absDedIn(a,S.M);r.dedE+=absDedEIn(a,S.M);r.infos.push(`${a.type} du ${fD(a.debut)}${a.retour?' (retour '+fD(a.retour)+')':' (en cours)'}`)});
-  S.int.forEach(i=>{const r=get(i.agent);at(r,i.site);r.nInt++;const c=intCalc(i);r.hInt+=c.heures;r.fInt+=c.forfait});
+  absOfMonth().forEach(a=>{const r=get(a.agent);at(r,a.site);r.nAbs++;if(a.valide)r.vAbs++;r[absType(a.type)]+=absDaysIn(a,S.M);r.ded+=absDedIn(a,S.M);r.dedE+=absDedEIn(a,S.M);r.infos.push(`${a.type} du ${fD(a.debut)}${a.retour?' (retour '+fD(a.retour)+')':' (en cours)'}`)});
+  S.int.forEach(i=>{const r=get(i.agent);at(r,i.site);r.nInt++;if(i.valide)r.vInt++;const c=intCalc(i);r.hInt+=c.heures;r.fInt+=c.forfait});
   return Object.values(R).sort((a,b)=>a.agent.localeCompare(b.agent));
 }
+const vTot=r=>r.lignes+r.nAbs+r.nInt,vOk=r=>r.pt+r.vAbs+r.vInt;
+const vSt=r=>!vTot(r)?'Rien à valider':vOk(r)===vTot(r)?'Tout validé':vOk(r)?'Partiellement validé':'Rien de validé';
+const vChip=(l,ok,n)=>n?`<span class="chip ${ok===n?'ok':'abs'}" title="${l} : ${ok} validé(s) sur ${n}">${ok===n?'✓ ':''}${l} ${ok}/${n}</span>`:'';
 const ptSt=r=>!r.lignes?'Sans site fixe':r.pt===r.lignes?'Tous validés':'À valider';
 const hasAny=(k,set)=>!S[k].length||S[k].some(x=>set.has(x));
-function recapRows(){return recapAll().filter(r=>inF('rT',isTr(r.agent)?'Transféré':'Non transféré')&&hasAny('rG',r.grps)&&hasAny('rS',r.sites)&&inF('rA',r.agent)&&inF('rC',r.contrat)&&inF('rP',ptSt(r))
+function recapRows(){return recapAll().filter(r=>inF('rT',isTr(r.agent)?'Transféré':'Non transféré')&&hasAny('rG',r.grps)&&hasAny('rS',r.sites)&&inF('rA',r.agent)&&inF('rC',r.contrat)&&inF('rP',ptSt(r))&&inF('rV',vSt(r))
   &&(!S.rX.length||S.rX.some(x=>x==='Avec absence'?r.nAbs>0:x==='Avec intervention / remplacement'?r.nInt>0:x==='Avec déduction'?(r.ded>0||r.dedE>0):x==='Avec forfait'?(r.fFix+r.fInt)>0:x==='Avec heures'?(r.hMois+r.hInt)>0:false))&&match(r.agent,...r.sites))}
 function vRecap(){
   const all=recapAll();const rows=recapRows();
-  const nf=['rG','rS','rA','rC','rP','rX','rT'].filter(k=>S[k].length).length+(S.q?1:0);
+  const nf=['rG','rS','rA','rC','rP','rV','rX','rT'].filter(k=>S[k].length).length+(S.q?1:0);
   const gSet=new Set(all.flatMap(r=>[...r.grps]));const sl=all.filter(r=>hasAny('rG',r.grps)).flatMap(r=>[...r.sites]).filter(s=>!S.rG.length||S.rG.includes(site(s)?.groupe||S.fixes.find(f=>f.site===s)?.groupe));
-  const filt=`<div class="filters">${ms('rG','Groupe de chantier',uniq([...gSet]))}${ms('rS','Site',uniq(sl))}${ms('rA','Agent',uniq(all.map(r=>r.agent)))}${ms('rC','Contrat',uniq(all.map(r=>r.contrat)))}${ms('rP','Pointage',['Tous validés','À valider','Sans site fixe'])}${ms('rX','Situation',['Avec absence','Avec intervention / remplacement','Avec déduction','Avec heures','Avec forfait'])}${ms('rT','Transfert paie',['Transféré','Non transféré'])}${nf?'<button class="btn ghost" data-a="resetR">Effacer les filtres</button>':''}</div>`;const T={hMois:0,ded:0,dedE:0,fFix:0,cp:0,mal:0,aut:0,hInt:0,fInt:0};
+  const filt=`<div class="filters">${ms('rG','Groupe de chantier',uniq([...gSet]))}${ms('rS','Site',uniq(sl))}${ms('rA','Agent',uniq(all.map(r=>r.agent)))}${ms('rC','Contrat',uniq(all.map(r=>r.contrat)))}${ms('rV','Validé',['Tout validé','Partiellement validé','Rien de validé','Rien à valider'])}${ms('rP','Pointage sites fixes',['Tous validés','À valider','Sans site fixe'])}${ms('rX','Situation',['Avec absence','Avec intervention / remplacement','Avec déduction','Avec heures','Avec forfait'])}${ms('rT','Transfert paie',['Transféré','Non transféré'])}${nf?'<button class="btn ghost" data-a="resetR">Effacer les filtres</button>':''}</div>`;const T={hMois:0,ded:0,dedE:0,fFix:0,cp:0,mal:0,aut:0,hInt:0,fInt:0};
   rows.forEach(r=>Object.keys(T).forEach(k=>T[k]+=r[k]));
-  const pend=rows.reduce((s,r)=>s+r.lignes-r.pt,0);
-  const html=rows.map(r=>`<tr class="click ${isTr(r.agent)?'trl':''}" data-e="recap" data-id="${esc(r.agent)}" title="Cliquer pour voir le détail"><td class="nw"><label class="trc"><input type="checkbox" data-tr="${esc(r.agent)}"${isTr(r.agent)?' checked':''}${locked()?' disabled':''}> ${isTr(r.agent)?'Transféré':'À transférer'}</label></td><td><b>${esc(r.agent)}</b></td><td>${esc(r.contrat)}</td><td class="num">${fH(r.hMois)}</td><td class="num">${r.ded?'−'+fH(r.ded):'–'}</td><td class="num">${fE(r.fFix)}</td><td class="num">${r.dedE?'−'+fE(r.dedE):'–'}</td><td class="num">${r.cp||'–'}</td><td class="num">${r.mal||'–'}</td><td class="num">${r.aut||'–'}</td><td class="num">${fH(r.hInt)}</td><td class="num">${fE(r.fInt)}</td><td class="num"><b>${fH(r.hMois-r.ded+r.hInt)}</b></td><td class="num"><b>${fE(r.fFix-r.dedE+r.fInt)}</b></td><td>${r.lignes?`<span class="chip ${r.pt===r.lignes?'rep':'abs'}">${r.pt}/${r.lignes}</span>`:''}</td><td style="min-width:220px;font-size:13px">${r.infos.map(esc).join('<br>')}</td></tr>`).join('');
+  const pend=rows.reduce((s,r)=>s+vTot(r)-vOk(r),0);
+  const html=rows.map(r=>`<tr class="click ${isTr(r.agent)?'trl':''} ${vSt(r)==='Tout validé'?'vok':''}" data-e="recap" data-id="${esc(r.agent)}" title="Cliquer pour voir le détail"><td class="nw"><label class="trc"><input type="checkbox" data-tr="${esc(r.agent)}"${isTr(r.agent)?' checked':''}${locked()?' disabled':''}> ${isTr(r.agent)?'Transféré':'À transférer'}</label></td><td><b>${esc(r.agent)}</b></td><td class="nw">${vTot(r)?`<b class="vst ${vSt(r)==='Tout validé'?'ok':'ko'}">${vSt(r)==='Tout validé'?'✓ Tout validé':vOk(r)+' / '+vTot(r)}</b><br>`:'<span class="mut">–</span>'}${vChip('Fixes',r.pt,r.lignes)}${vChip('Abs.',r.vAbs,r.nAbs)}${vChip('Interv.',r.vInt,r.nInt)}</td><td>${esc(r.contrat)}</td><td class="num">${fH(r.hMois)}</td><td class="num">${r.ded?'−'+fH(r.ded):'–'}</td><td class="num">${fE(r.fFix)}</td><td class="num">${r.dedE?'−'+fE(r.dedE):'–'}</td><td class="num">${r.cp||'–'}</td><td class="num">${r.mal||'–'}</td><td class="num">${r.aut||'–'}</td><td class="num">${fH(r.hInt)}</td><td class="num">${fE(r.fInt)}</td><td class="num"><b>${fH(r.hMois-r.ded+r.hInt)}</b></td><td class="num"><b>${fE(r.fFix-r.dedE+r.fInt)}</b></td><td style="min-width:220px;font-size:13px">${r.infos.map(esc).join('<br>')}</td></tr>`).join('');
   return `<div class="tools"><h2>Récap paie · ${esc(mLabel(S.M))}</h2>${search()}</div>${filt}${rows.length!==all.length?`<p class="mut" style="margin:-4px 0 12px;font-size:13px"><b>${rows.length}</b> agent(s) affiché(s) sur ${all.length} — totaux et export Excel limités à cette sélection.</p>`:''}
-  <div class="kpis compact"><div class="kpi"><b>${rows.length}</b><span>agents à payer</span></div><div class="kpi"><b>${fH(T.hMois-T.ded+T.hInt)}</b><span title="fixes − absences + interventions">heures à payer</span></div><div class="kpi"><b>${fE(T.fFix-T.dedE+T.fInt)}</b><span title="fixes − absences + interventions">forfaits à payer</span></div><div class="kpi"><b>${rows.filter(r=>isTr(r.agent)).length} / ${rows.length}</b><span>transférés</span></div><div class="kpi"><b>${pend}</b><span>pointages à valider</span></div></div>
-  ${rows.length?`<div class="scroll"><table><thead><tr><th>Transféré pour paie</th><th>Agent</th><th>Contrat</th><th class="num">H. mensuelles fixes</th><th class="num">H. absence déduites</th><th class="num">Forfaits fixes</th><th class="num">Déduction forfait absences</th><th class="num">J. congés payés</th><th class="num">J. maladie / AT</th><th class="num">J. autres abs.</th><th class="num">H. interventions &amp; rempl.</th><th class="num">Forfaits interv.</th><th class="num">Total heures à payer</th><th class="num">Total forfaits</th><th>Pointage</th><th>Informations</th></tr></thead><tbody>${html}</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">${fH(T.hMois)}</td><td class="num">${T.ded?'−'+fH(T.ded):'–'}</td><td class="num">${fE(T.fFix)}</td><td class="num">${T.dedE?'−'+fE(T.dedE):'–'}</td><td class="num">${T.cp||'–'}</td><td class="num">${T.mal||'–'}</td><td class="num">${T.aut||'–'}</td><td class="num">${fH(T.hInt)}</td><td class="num">${fE(T.fInt)}</td><td class="num">${fH(T.hMois-T.ded+T.hInt)}</td><td class="num">${fE(T.fFix-T.dedE+T.fInt)}</td><td colspan="2"></td></tr></tfoot></table></div><p class="mut" style="font-size:13px">Jours d'absence en jours calendaires (du début à la veille du retour), répartis sur chaque mois. Total heures = heures fixes − heures d'absence + interventions et remplacements. Total forfaits = forfaits fixes − déductions d'absence + forfaits d'intervention. Une absence sur deux mois est déduite au prorata des jours de chaque mois.</p>`:`<div class="empty"><strong>${all.length?'Aucun agent ne correspond aux filtres':'Rien à récapituler'}</strong>${all.length?'<button class="btn" data-a="resetR">Effacer les filtres</button>':'Remplissez les onglets Sites fixes, Absences et Interventions.'}</div>`}`;
+  <div class="kpis compact"><div class="kpi"><b>${rows.length}</b><span>agents à payer</span></div><div class="kpi"><b>${fH(T.hMois-T.ded+T.hInt)}</b><span title="fixes − absences + interventions">heures à payer</span></div><div class="kpi"><b>${fE(T.fFix-T.dedE+T.fInt)}</b><span title="fixes − absences + interventions">forfaits à payer</span></div><div class="kpi"><b>${rows.filter(r=>isTr(r.agent)).length} / ${rows.length}</b><span>transférés</span></div><div class="kpi"><b>${rows.filter(r=>vSt(r)==='Tout validé').length} / ${rows.length}</b><span>entièrement validés</span></div><div class="kpi"><b>${pend}</b><span>à valider</span></div></div>
+  ${rows.length?`<div class="scroll"><table><thead><tr><th>Transféré pour paie</th><th>Agent</th><th>Validé</th><th>Contrat</th><th class="num">H. mensuelles fixes</th><th class="num">H. absence déduites</th><th class="num">Forfaits fixes</th><th class="num">Déduction forfait absences</th><th class="num">J. congés payés</th><th class="num">J. maladie / AT</th><th class="num">J. autres abs.</th><th class="num">H. interventions &amp; rempl.</th><th class="num">Forfaits interv.</th><th class="num">Total heures à payer</th><th class="num">Total forfaits</th><th>Informations</th></tr></thead><tbody>${html}</tbody><tfoot><tr><td colspan="4">Total</td><td class="num">${fH(T.hMois)}</td><td class="num">${T.ded?'−'+fH(T.ded):'–'}</td><td class="num">${fE(T.fFix)}</td><td class="num">${T.dedE?'−'+fE(T.dedE):'–'}</td><td class="num">${T.cp||'–'}</td><td class="num">${T.mal||'–'}</td><td class="num">${T.aut||'–'}</td><td class="num">${fH(T.hInt)}</td><td class="num">${fE(T.fInt)}</td><td class="num">${fH(T.hMois-T.ded+T.hInt)}</td><td class="num">${fE(T.fFix-T.dedE+T.fInt)}</td><td></td></tr></tfoot></table></div><p class="mut" style="font-size:13px">Jours d'absence en jours calendaires (du début à la veille du retour), répartis sur chaque mois. Total heures = heures fixes − heures d'absence + interventions et remplacements. Total forfaits = forfaits fixes − déductions d'absence + forfaits d'intervention. Une absence sur deux mois est déduite au prorata des jours de chaque mois.</p>`:`<div class="empty"><strong>${all.length?'Aucun agent ne correspond aux filtres':'Rien à récapituler'}</strong>${all.length?'<button class="btn" data-a="resetR">Effacer les filtres</button>':'Remplissez les onglets Sites fixes, Absences et Interventions.'}</div>`}`;
 }
 function vParam(){
   const c=S.cfg;
@@ -360,7 +363,7 @@ function vParam(){
     <label style="font-weight:600;font-size:13px">Groupes de chantier<textarea id="tGroupes" rows="5">${esc(c.groupes.join('\n'))}</textarea></label><br>
     <label style="font-weight:600;font-size:13px">Types d'absence<textarea id="tAbs" rows="6">${esc(c.absences.join('\n'))}</textarea></label></div>
    <div class="card"><h3>Sauvegarde</h3><p class="mut" style="margin-top:0;font-size:14px">Télécharge toutes les données (agents, sites, listes, mois, sites fixes, absences, interventions, transferts) dans un fichier, pour les garder à l'abri ou les transférer vers une autre application.</p><button class="btn pri" data-a="backup">Télécharger une sauvegarde complète</button> <button class="btn" data-a="restore">Restaurer une sauvegarde</button></div>
-   <div class="card"><h3>Compte et synchronisation</h3><p style="margin-top:0;font-size:14px">Connectée en tant que <b id="acctMail">${esc(window.__paieMail||'')}</b>.</p><p class="mut" style="font-size:14px">Les modifications sont enregistrées sur cet ordinateur puis envoyées automatiquement en ligne. Hors connexion, elles sont gardées et envoyées au retour d'internet (voir l'indicateur en haut).</p><button class="btn pri" data-a="syncNow">Synchroniser maintenant</button> <button class="btn" data-a="journal">Journal des modifications</button> <button class="btn" data-a="logout">Se déconnecter</button></div>
+   <div class="card"><h3>Compte et synchronisation</h3><p style="margin-top:0;font-size:14px">Connectée en tant que <b id="acctMail">${esc(window.__paieMail||'')}</b>.</p><p class="mut" style="font-size:14px">La connexion se fait une seule fois sur le portail MADY PROCLEAN ; se déconnecter ici déconnecte aussi les autres applications. Les modifications sont enregistrées sur cet ordinateur puis envoyées automatiquement en ligne. Hors connexion, elles sont gardées et envoyées au retour d'internet (voir l'indicateur en haut).</p><button class="btn pri" data-a="syncNow">Synchroniser maintenant</button> <button class="btn" data-a="journal">Journal des modifications</button> <button class="btn" data-a="portail">Retour au portail</button> <button class="btn" data-a="logout">Se déconnecter</button></div>
    <div class="card"><h3>Agents <span class="mut" style="font:500 13px Inter">${S.agents.length}</span><button class="btn" data-a="addAgent">+ Agent</button></h3>${ag?`<div class="scroll"><table><thead><tr><th>Nom</th><th>Contrat</th></tr></thead><tbody>${ag}</tbody></table></div>`:'<p class="mut">Les agents sont créés automatiquement quand vous les saisissez dans les tableaux.</p>'}</div>
    <div class="card"><h3>Sites <span class="mut" style="font:500 13px Inter">${S.sites.length}</span><button class="btn" data-a="addSite">+ Site</button></h3>${si?`<div class="scroll"><table><thead><tr><th>Site</th><th>Groupe de chantier</th></tr></thead><tbody>${si}</tbody></table></div>`:'<p class="mut">Les sites sont créés automatiquement quand vous les saisissez.</p>'}</div>
   </div>`;
@@ -434,13 +437,13 @@ function recapDetail(name){
   const iv=S.int.filter(i=>norm(i.agent)===n).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   const kp=(v,l)=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
   const tbl=(head,rows,empty)=>rows.length?`<div class="scroll full"><table><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:`<p class="full mut" style="margin:0">${empty}</p>`;
-  const body=`<div class="full kpis" style="margin:0">${kp(fH(r.hMois-r.ded+r.hInt),'heures à payer')}${kp(fE(r.fFix-r.dedE+r.fInt),'forfaits à payer')}${kp((r.cp+r.mal+r.aut)||'–',"jours d'absence")}${kp(r.lignes?r.pt+' / '+r.lignes:'–','pointages validés')}</div>
+  const body=`<div class="full kpis" style="margin:0">${kp(fH(r.hMois-r.ded+r.hInt),'heures à payer')}${kp(fE(r.fFix-r.dedE+r.fInt),'forfaits à payer')}${kp((r.cp+r.mal+r.aut)||'–',"jours d'absence")}${kp(vTot(r)?vOk(r)+' / '+vTot(r):'–',vSt(r)==='Tout validé'?'✓ tout validé':'éléments validés')}</div>
    <div class="sec">Sites fixes <span class="mut" style="font:500 13px Inter">${fH(r.hMois)} h · ${fE(r.fFix)}</span></div>
    ${tbl(['Site','Jours et horaires','Repos','H / mois','Forfait','Pointage','Info'],fx.map(f=>`<tr class="click" data-e="fix" data-id="${esc(f.id)}"><td><b>${esc(f.site)}</b><br><span class="mut">${esc(f.groupe)}</span></td><td>${esc(f.horaires)}</td><td>${esc(f.repos)}</td><td class="num">${fH(num(f.hMois))}</td><td class="num">${fE(num(f.forfait))}</td><td>${f.pointage?'<span class="chip ok">Oui</span>':'<span class="chip abs">À valider</span>'}</td><td>${esc(f.info)}</td></tr>`),'Aucun site fixe ce mois-ci.')}
    <div class="sec">Absences <span class="mut" style="font:500 13px Inter">${r.ded?'−'+fH(r.ded)+' h':''} ${r.dedE?'−'+fE(r.dedE):''}</span></div>
-   ${tbl(['Type','Site','Du','Retour','Jours ce mois','Déduction','Remplacé par'],ab.map(a=>`<tr class="click" data-e="abs" data-id="${esc(a.id)}"><td><span class="chip abs">${esc(a.type)}</span></td><td>${esc(a.site)}</td><td class="nw">${esc(fD(a.debut))}</td><td class="nw">${a.retour?esc(fD(a.retour)):'en cours'}</td><td class="num">${absDaysIn(a,S.M)}</td><td class="num">${[absDedIn(a,S.M)?'−'+fH(absDedIn(a,S.M))+' h':'',absDedEIn(a,S.M)?'−'+fE(absDedEIn(a,S.M)):''].filter(Boolean).join('<br>')||'–'}</td><td>${esc(a.remplacant||'Non remplacé')}</td></tr>`),'Aucune absence ce mois-ci.')}
+   ${tbl(['Type','Site','Du','Retour','Jours ce mois','Déduction','Remplacé par','Validé'],ab.map(a=>`<tr class="click" data-e="abs" data-id="${esc(a.id)}"><td><span class="chip abs">${esc(a.type)}</span></td><td>${esc(a.site)}</td><td class="nw">${esc(fD(a.debut))}</td><td class="nw">${a.retour?esc(fD(a.retour)):'en cours'}</td><td class="num">${absDaysIn(a,S.M)}</td><td class="num">${[absDedIn(a,S.M)?'−'+fH(absDedIn(a,S.M))+' h':'',absDedEIn(a,S.M)?'−'+fE(absDedEIn(a,S.M)):''].filter(Boolean).join('<br>')||'–'}</td><td>${esc(a.remplacant||'Non remplacé')}</td><td>${a.valide?'<span class="chip ok">✓ Validé</span>':'<span class="chip abs">À valider</span>'}</td></tr>`),'Aucune absence ce mois-ci.')}
    <div class="sec">Interventions et remplacements <span class="mut" style="font:500 13px Inter">${fH(r.hInt)} h · ${fE(r.fInt)} · ${iv.length} ligne(s)</span></div>
-   ${tbl(['Date','Site','Prestation','Heures','Forfait','Commentaire'],iv.map(i=>{const c=intCalc(i);return`<tr class="click" data-e="int" data-id="${esc(i.id)}"><td class="nw">${esc(fD(i.date))}${i.dateFin?'<br><span class="mut">→ '+esc(fD(i.dateFin))+'</span>':''}</td><td>${esc(i.site)}</td><td>${esc(i.prest)}${i.absenceId?' <span class="chip rep">auto</span>':''}</td><td class="num">${c.mode==='Horaire'?fH(c.heures):''}</td><td class="num">${c.mode==='Forfait'?fE(c.forfait):''}</td><td>${esc(i.comment)}</td></tr>`}),'Aucune intervention ce mois-ci.')}
+   ${tbl(['Date','Site','Prestation','Heures','Forfait','Commentaire','Validé'],iv.map(i=>{const c=intCalc(i);return`<tr class="click" data-e="int" data-id="${esc(i.id)}"><td class="nw">${esc(fD(i.date))}${i.dateFin?'<br><span class="mut">→ '+esc(fD(i.dateFin))+'</span>':''}</td><td>${esc(i.site)}</td><td>${esc(i.prest)}${i.absenceId?' <span class="chip rep">auto</span>':''}</td><td class="num">${c.mode==='Horaire'?fH(c.heures):''}</td><td class="num">${c.mode==='Forfait'?fE(c.forfait):''}</td><td>${esc(i.comment)}</td><td>${i.valide?'<span class="chip ok">✓ Validé</span>':'<span class="chip abs">À valider</span>'}</td></tr>`}),'Aucune intervention ce mois-ci.')}
    ${isTr(r.agent)?'<p class="full banner lock" style="margin:0">Transféré pour paie : lignes verrouillées (lecture seule).</p>':'<p class="full mut" style="margin:0;font-size:13px">Cliquez sur une ligne pour la modifier.</p>'}`;
   openDlg(`${r.agent}${r.contrat?' · '+r.contrat:''}`,body,{ro:true});$('#dlg').classList.add('wide');
   if(downloads){const b=document.createElement('button');b.type='button';b.className='btn pri';b.textContent='Télécharger en PDF';b.onclick=()=>agentPdfSave(r.agent);$('#dform .df').appendChild(b)}
@@ -459,7 +462,7 @@ function importBackup(file){const rd=new FileReader();rd.onload=()=>{let j;try{j
   const sb=$('#dSave');if(sb)sb.textContent='Restaurer'};rd.readAsText(file)}
 
 // ---------- historique des modifications
-const FLAB={agent:'Agent',contrat:'Contrat',groupe:'Groupe',site:'Site',horaires:'Horaires',repos:'Repos',hSem:'H/semaine',hMois:'H/mois',forfait:'Forfait',info:'Info',pointage:'Pointage',type:"Type d'absence",debut:'Début',retour:'Retour',remplacant:'Remplaçant',prest:'Prestation',mode:'Rémunération',hDebut:'Début',hFin:'Fin',nb:'Nb jours',hTot:'Total heures',hDeduire:'H. déduites',dedE:'Forfait déduit',hAjout:'H. remplaçant',mAjout:'Montant remplaçant',rForfait:'Forfait remplaçant',date:'Date',dateFin:'Date de fin',comment:'Commentaire',nom:'Nom',statut:'Statut'};
+const FLAB={agent:'Agent',contrat:'Contrat',groupe:'Groupe',site:'Site',horaires:'Horaires',repos:'Repos',hJour:'H/jour',hSem:'H/semaine',hMois:'H/mois',forfait:'Forfait',info:'Info',pointage:'Pointage',type:"Type d'absence",debut:'Début',retour:'Retour',remplacant:'Remplaçant',prest:'Prestation',mode:'Rémunération',hDebut:'Début',hFin:'Fin',nb:'Nb jours',hTot:'Total heures',hDeduire:'H. déduites',dedE:'Forfait déduit',hAjout:'H. remplaçant',mAjout:'Montant remplaçant',rForfait:'Forfait remplaçant',date:'Date',dateFin:'Date de fin',comment:'Commentaire',nom:'Nom',statut:'Statut'};
 const COLLAB={fixes:'Site fixe',absences:'Absence',interventions:'Intervention',agents:'Agent',sites:'Site',mois:'Mois',transferts:'Transfert paie',config:'Paramètres'};
 const fv=v=>v===true?'Oui':v===false?'Non':v==null||v===''?'(vide)':typeof v==='object'?'…':/^\d{4}-\d{2}-\d{2}$/.test(v)?fD(v):String(v);
 const hSum=r=>{const d=r.data||{};const c=r.coll;return c==='fixes'?`${d.agent||''} · ${d.site||''} · ${mLabel(d.mois||'')}`:c==='absences'?`${d.agent||''} · ${d.type||''} du ${fD(d.debut)}`:c==='interventions'?`${d.agent||''} · ${d.prest||''} · ${fD(d.date)}`:c==='agents'||c==='sites'?(d.nom||''):c==='mois'?mLabel(r.path.split('/')[1])+' ('+(d.statut||'')+')':c==='transferts'?`${d.agent||''} · ${mLabel(d.mois||'')}`:c==='config'?'Listes':r.path};
@@ -492,7 +495,7 @@ async function ensureAgent(nom,contrat){if(!nom)return;const a=agent(nom);if(!a)
 async function ensureSite(nom,groupe){if(!nom)return;const s=site(nom);if(!s){await db.collection('sites').add({nom,groupe:groupe||''})}else if(groupe&&s.groupe!==groupe){await db.doc('sites/'+s.id).update({groupe})}}
 
 const laterMonths=()=>S.moisList.filter(m=>m.id>S.M&&m.statut!=='cloture').map(m=>m.id).sort();
-const CARRY=['agent','contrat','groupe','site','horaires','repos','hSem','hMois','forfait'];
+const CARRY=['agent','contrat','groupe','site','horaires','repos','hJour','hSem','hMois','forfait'];
 async function propagate(ligne,doc,del){let n=0;
   for(const m of laterMonths()){const s=await db.collection('fixes').where('mois','==',m).where('ligne','==',ligne).get();
     if(del){for(const d of s.docs){await db.doc('fixes/'+d.id).delete();n++}continue}
@@ -508,19 +511,21 @@ function fixForm(f={}){
   `${F('agent',"Nom de l'agent",'text',f.agent,'list="dlAgents" required')}<label>Type de contrat<select name="contrat">${opt(S.cfg.contrats,f.contrat)}</select></label>
    ${F('site','Nom du site','text',f.site,'list="dlSites"')}<label>Groupe de chantier<select name="groupe">${opt(S.cfg.groupes,f.groupe)}</select></label>
    ${F('horaires','Jours et horaires de travail','text',f.horaires,'placeholder="Lun-Ven 6h-9h"')}${F('repos','Jours de repos','text',f.repos)}
-   ${F('hSem','Heures par semaine','number',f.hSem,'step="0.01" min="0"')}${F('hMois','Total heures mensuelles','number',f.hMois,'step="0.01" min="0"')}
+   <div class="full" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${F('hJour','Heures par jour','number',f.hJour,'step="0.25" min="0"')}${F('hSem','Heures par semaine','number',f.hSem,'step="0.01" min="0"')}${F('hMois','Total heures mensuelles','number',f.hMois,'step="0.01" min="0"')}</div>
    ${F('forfait','Forfait (€)','number',f.forfait,'step="0.01" min="0"')}<label class="check" style="align-self:end"><input type="checkbox" name="pointage"${f.pointage?' checked':''}> Pointage validé</label>
    <label class="full">Information complémentaire (heures sup, remarque…)<textarea name="info">${esc(f.info)}</textarea></label>
-   ${propBox}<p class="full mut" style="margin:0;font-size:13px">Chaque ligne est reprise automatiquement les mois suivants. Les heures mensuelles se calculent depuis les heures par semaine (× 52 ÷ 12) ; vous pouvez les corriger. Les absences s'ajoutent toutes seules depuis l'onglet Absences.</p>`,
+   ${propBox}<p class="full mut" style="margin:0;font-size:13px">Chaque ligne est reprise automatiquement les mois suivants. Les heures par jour servent à calculer automatiquement les heures d'absence. Les heures mensuelles se calculent depuis les heures par semaine (× 52 ÷ 12) ; vous pouvez les corriger. Les absences s'ajoutent toutes seules depuis l'onglet Absences.</p>`,
   {path:f.id&&'fixes/'+f.id,ro,onDel:f.id&&(async()=>{const pr=$('#dform [name=prop]')?.checked;await db.doc('fixes/'+f.id).delete();if(pr){const n=await propagate(f.ligne||f.id,null,true);if(n)toast('Supprimé ici et sur '+n+' mois suivant(s)')}}),
    onInput:(v,form)=>{const t=document.activeElement?.name;
      if(t==='agent'){const a=agent(v.agent);if(a?.contrat)form.contrat.value=a.contrat}
      if(t==='site'){const s=site(v.site);if(s?.groupe)form.groupe.value=s.groupe}
-     if(t==='hSem')form.hMois.value=v.hSem?r2(num(v.hSem)*52/12):''},
+     if(t==='hSem')form.hMois.value=v.hSem?r2(num(v.hSem)*52/12):'';
+     if(t==='horaires'&&!form.hJour.dataset.manual){const m=v.horaires.match(/(\d{1,2})\s*[h:]\s*(\d{0,2})\D+?(\d{1,2})\s*[h:]\s*(\d{0,2})/);if(m){const a=+m[1]+(+m[2]||0)/60,b=+m[3]+(+m[4]||0)/60;form.hJour.value=r2(((b-a)+24)%24)}}
+     if(t==='hJour')form.hJour.dataset.manual=1},
    onSave:async v=>{if(!v.agent){toast("Le nom de l'agent est obligatoire");return false}
      if(isTr(v.agent)){toast(trMsg(v.agent));return false}
      const {prop,...rest}=v;const ref=f.id?db.doc('fixes/'+f.id):db.collection('fixes').doc();const ligne=f.ligne||ref.id;
-     const doc={...rest,hSem:num(v.hSem),hMois:num(v.hMois),forfait:num(v.forfait),mois:S.M,ligne};
+     const doc={...rest,hJour:v.hJour===''?'':num(v.hJour),hSem:num(v.hSem),hMois:num(v.hMois),forfait:num(v.forfait),mois:S.M,ligne};
      await ensureAgent(v.agent,v.contrat);await ensureSite(v.site,v.groupe);
      await ref.set(doc);
      const n=prop?await propagate(ligne,doc):0;toast(n?`Enregistré et reporté sur ${n} mois suivant(s)`:'Enregistré')}});
@@ -542,7 +547,7 @@ function absForm(a={}){
    ${F('debut',"Date de début",'date',a.debut)}${F('retour','Date de retour (vide si inconnue)','date',a.retour)}
    <div class="sec">Heures d'absence (déduction pour l'agent absent)</div>
    <div class="full" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${F('hDebut','Heure de début du poste','time',a.hDebut)}${F('hFin','Heure de fin du poste','time',a.hFin)}${F('nb','Nb de jours de travail manqués','number',a.nb,'step="1" min="1"')}</div>
-   ${F('hDeduire',"Heures à déduire à l'agent absent",'number',a.hDeduire??'','step="0.01" min="0"')}${F('dedE',"Montant de forfait à déduire (€)",'number',a.dedE??'','step="0.01" min="0"')}
+   ${F('hDeduire',"Heures à déduire à l'agent absent",'number',a.hDeduire??'','step="0.01" min="0"')}${F('dedE',"Montant de forfait à déduire (€)",'number',a.dedE??'','step="0.01" min="0"')}<p class="full" id="hjInfo" style="margin:0;font-size:13px;font-weight:600;color:var(--slate)"></p>
    <p class="full mut" style="margin:0;font-size:13px">Calculés automatiquement et modifiables : heures = durée du poste × nb de jours ; montant = forfait par jour du 1er remplaçant (ou forfait mensuel de l'agent ÷ 26) × nb de jours. Mettre 0 si rien à déduire.</p>
    <div class="sec">Remplacement</div>
    <div class="full" id="reps">${blocks.map((r,k)=>repBlock(k,r,defP)).join('')}</div>
@@ -557,7 +562,8 @@ function absForm(a={}){
        const m=fx?.horaires?.match(/(\d{1,2})\s*[h:]\s*(\d{0,2})\D+(\d{1,2})\s*[h:]\s*(\d{0,2})/);
        if(m&&!form.hDebut.value){form.hDebut.value=m[1].padStart(2,'0')+':'+(m[2]||'00').padStart(2,'0');form.hFin.value=m[3].padStart(2,'0')+':'+(m[4]||'00').padStart(2,'0')}}
      if(t==='hDeduire')form.hDeduire.dataset.manual=1;
-     else if(!form.hDeduire.dataset.manual&&!(init&&a.hDeduire!=null))form.hDeduire.value=form.hDebut.value&&form.hFin.value?r2(dur(form.hDebut.value,form.hFin.value)*(num(form.nb.value)||1)):'';
+     else if(!form.hDeduire.dataset.manual&&!(init&&a.hDeduire!=null)){const hj=hJourOf(v.agent,v.site);form.hDeduire.value=hj?r2(hj*(num(form.nb.value)||1)):form.hDebut.value&&form.hFin.value?r2(dur(form.hDebut.value,form.hFin.value)*(num(form.nb.value)||1)):''}
+     {const hj=hJourOf(v.agent,v.site);const el=form.querySelector('#hjInfo');if(el)el.textContent=hj?`Base Sites fixes : ${fH(hj)} h par jour × ${num(form.nb.value)||1} jour(s).`:(v.agent?"Pas d'heures par jour renseignées dans Sites fixes pour cet agent : calcul avec les heures du poste.":'')}
      const lines=[];
      form.querySelectorAll('.repb').forEach(b=>{const k=b.dataset.k;const q=n=>b.querySelector(`[name="${n}_${k}"]`);const tb=t.endsWith('_'+k)?tk:'';
        const p0=prest(q('rPrest').value);
@@ -569,7 +575,7 @@ function absForm(a={}){
        q('rForfait').closest('label').style.display=fo?'':'none';q('mAjout').closest('label').style.display=fo?'':'none';
        ['rDebut','rFin','hAjout'].forEach(n=>q(n).closest('label').style.display=fo?'none':'');
        const ex=(a.remps||[])[k]||(k==0&&!a.remps?rs0[0]:null);
-       if(tb==='hAjout')q('hAjout').dataset.manual=1;else if(!q('hAjout').dataset.manual&&!(init&&ex?.hAjout!=null))q('hAjout').value=q('rDebut').value&&q('rFin').value?r2(dur(q('rDebut').value,q('rFin').value)*(num(q('rNb').value)||1)):'';
+       if(tb==='hAjout')q('hAjout').dataset.manual=1;else if(!q('hAjout').dataset.manual&&!(init&&ex?.hAjout!=null)){const hj=hJourOf(v.agent,v.site);q('hAjout').value=q('rDebut').value&&q('rFin').value?r2(dur(q('rDebut').value,q('rFin').value)*(num(q('rNb').value)||1)):hj?r2(hj*(num(q('rNb').value)||1)):''}
        if(tb==='mAjout')q('mAjout').dataset.manual=1;else if(!q('mAjout').dataset.manual&&!(init&&ex?.mAjout!=null))q('mAjout').value=num(q('rForfait').value)?r2(num(q('rForfait').value)*(num(q('rNb').value)||1)):'';
        const ag=q('rAgent').value.trim();const c=intCalc({hDebut:q('rDebut').value,hFin:q('rFin').value,nb:q('rNb').value,mode:q('rMode').value,forfait:q('rForfait').value,hTot:q('hAjout').value,fTot:q('mAjout').value});
        const txt=!ag?'Indiquez le nom du remplaçant.':!p0?'Choisissez la prestation.':fo?`À ajouter à ${ag} : ${fE(c.forfait)}`:`À ajouter à ${ag} : ${fH(c.heures)} h`;b.querySelector('.rcalc').textContent=txt;if(ag&&p0)lines.push(txt)});
@@ -588,7 +594,7 @@ function absForm(a={}){
      const mois=v.debut.slice(0,7);const ref=a.id?db.doc('absences/'+a.id):db.collection('absences').doc();
      await ensureAgent(v.agent);await ensureSite(v.site);
      await ref.set({agent:v.agent,site:v.site,type:v.type,debut:v.debut,retour:v.retour,hDebut:v.hDebut,hFin:v.hFin,nb:num(v.nb)||1,
-       hDeduire:v.hDeduire===''?r2(dur(v.hDebut,v.hFin)*(num(v.nb)||1)):num(v.hDeduire),dedE:num(v.dedE),comment:v.comment,remps,remplacant:remps.map(r=>r.agent).join(', '),prest:remps[0]?.prest||'',valide:!!a.valide,mois});
+       hDeduire:v.hDeduire===''?r2((hJourOf(v.agent,v.site)||dur(v.hDebut,v.hFin))*(num(v.nb)||1)):num(v.hDeduire),dedE:num(v.dedE),comment:v.comment,remps,remplacant:remps.map(r=>r.agent).join(', '),prest:remps[0]?.prest||'',valide:!!a.valide,mois});
      for(let k=0;k<Math.max(oldN,remps.length,1);k++){const iref=db.doc('interventions/abs-'+ref.id+(k?'-'+(k+1):''));const r=remps[k];
        if(!r){await iref.delete();continue}
        await ensureAgent(r.agent);const p=prest(r.prest);const fo=r.rMode==='Forfait';const c=repCalc(r,v);
@@ -673,8 +679,8 @@ function importExcel(file){
 async function exportExcel(){
   if(typeof XLSX==='undefined'){toast("Module Excel indisponible");return}
   const wb=XLSX.utils.book_new();const add=(n,a)=>{const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map(()=>({wch:18}));XLSX.utils.book_append_sheet(wb,ws,n)};
-  add('Récap paie',[["Transféré pour paie","Agent","Contrat","H. mensuelles fixes","H. absence déduites","Forfaits fixes (€)","Déduction forfait absences (€)","J. congés payés","J. maladie/AT","J. autres absences","H. interventions & rempl.","Forfaits interventions (€)","Total heures","Total forfaits (€)","Pointage validé","Informations"],...recapRows().map(r=>[isTr(r.agent)?'Oui':'',r.agent,r.contrat,r2(r.hMois),-r2(r.ded),r2(r.fFix),-r2(r.dedE),r.cp,r.mal,r.aut,r2(r.hInt),r2(r.fInt),r2(r.hMois-r.ded+r.hInt),r2(r.fFix-r.dedE+r.fInt),r.lignes?`${r.pt}/${r.lignes}`:'',r.infos.join(' | ')])]);
-  add('Sites fixes',[["Agent","Contrat","Groupe","Site","Jours et horaires","Repos","H/semaine","H/mois","Forfait (€)","Information complémentaire","Pointage validé"],...S.fixes.map(f=>[f.agent,f.contrat,f.groupe,f.site,f.horaires,f.repos,num(f.hSem),num(f.hMois),num(f.forfait),[f.info,...S.abs.filter(a=>norm(a.agent)===norm(f.agent)&&norm(a.site)===norm(f.site)&&absDaysIn(a,S.M)>0).map(a=>`${a.type} ${fD(a.debut)}${a.retour?' → '+fD(a.retour):''}`)].filter(Boolean).join(' | '),f.pointage?'Oui':''])]);
+  add('Récap paie',[["Transféré pour paie","Agent","Contrat","H. mensuelles fixes","H. absence déduites","Forfaits fixes (€)","Déduction forfait absences (€)","J. congés payés","J. maladie/AT","J. autres absences","H. interventions & rempl.","Forfaits interventions (€)","Total heures","Total forfaits (€)","Validé","Sites fixes validés","Absences validées","Interventions validées","Informations"],...recapRows().map(r=>[isTr(r.agent)?'Oui':'',r.agent,r.contrat,r2(r.hMois),-r2(r.ded),r2(r.fFix),-r2(r.dedE),r.cp,r.mal,r.aut,r2(r.hInt),r2(r.fInt),r2(r.hMois-r.ded+r.hInt),r2(r.fFix-r.dedE+r.fInt),vSt(r),r.lignes?`${r.pt}/${r.lignes}`:'',r.nAbs?`${r.vAbs}/${r.nAbs}`:'',r.nInt?`${r.vInt}/${r.nInt}`:'',r.infos.join(' | ')])]);
+  add('Sites fixes',[["Agent","Contrat","Groupe","Site","Jours et horaires","Repos","H/jour","H/semaine","H/mois","Forfait (€)","Information complémentaire","Pointage validé"],...S.fixes.map(f=>[f.agent,f.contrat,f.groupe,f.site,f.horaires,f.repos,num(f.hJour),num(f.hSem),num(f.hMois),num(f.forfait),[f.info,...S.abs.filter(a=>norm(a.agent)===norm(f.agent)&&norm(a.site)===norm(f.site)&&absDaysIn(a,S.M)>0).map(a=>`${a.type} ${fD(a.debut)}${a.retour?' → '+fD(a.retour):''}`)].filter(Boolean).join(' | '),f.pointage?'Oui':''])]);
   add('Absences',[["Agent absent","Site","Type","Début","Retour","Jours ce mois","H. déduites","Forfait déduit (€)","Remplacé par","Prestation","Heures","Forfait (€)","Commentaire","Validé"],...absOfMonth().map(a=>{const rs=remsOf(a);const cs=rs.map(r=>repCalc(r,a));return[a.agent,a.site,a.type,fD(a.debut),fD(a.retour),absDaysIn(a,S.M),-absDedIn(a,S.M),-absDedEIn(a,S.M),rs.map(r=>r.agent).join(', '),rs.map(r=>r.prest).join(', '),r2(cs.reduce((s,c)=>s+c.heures,0)),r2(cs.reduce((s,c)=>s+c.forfait,0)),a.comment,a.valide?'Oui':'']})]);
   add('Interventions',[["Date de début","Date de fin","Agent","Site","Prestation","Mode","Début","Fin","Nb","Total heures","Forfait (€)","Commentaire","Validé"],...S.int.slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(i=>{const c=intCalc(i);return[fD(i.date),fD(i.dateFin),i.agent,i.site,i.prest,c.mode,i.hDebut,i.hFin,num(i.nb)||1,c.heures,c.forfait,i.comment,i.valide?'Oui':'']})]);
   const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
@@ -749,7 +755,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.reset){t.dataset.reset.split(',').forEach(k=>S[k]=[]);S.q='';S.openF=null;render();return}
   const a=t.dataset.a;if(!a)return;
   if(a==='addFix')fixForm();if(a==='addAbs')absForm();if(a==='addInt')intForm();if(a==='addAgent')agentForm();if(a==='addSite')siteForm();
-  if(a==='resetR'){['rG','rS','rA','rC','rP','rX','rT'].forEach(k=>S[k]=[]);S.q='';S.openF=null;render()}
+  if(a==='resetR'){['rG','rS','rA','rC','rP','rV','rX','rT'].forEach(k=>S[k]=[]);S.q='';S.openF=null;render()}
   if(a==='resetF'){['grp','fA','fS','fC','fP','fX'].forEach(k=>S[k]=[]);S.q='';S.openF=null;render()}
   if(a==='journal')showHistory(null,'');
   if(a==='syncNow'){window.__paieSync?.pull().then(()=>window.__paieSync.flush());toast('Synchronisation lancée')}
