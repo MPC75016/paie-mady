@@ -60,10 +60,11 @@ async function flush(){if(flushing||!sb||!session||!navigator.onLine)return stat
 function apply(r){if(!r?.path)return;if(r.updated_at>last)last=r.updated_at;if(outbox[r.path])return;const o=rows[r.path];
   if(o&&o.u&&o.u>=r.updated_at)return;rows[r.path]={d:r.data||{},x:!!r.deleted,u:r.updated_at,e:r.updated_email||'',v:(o?.v||0)+1};changed=true}
 let changed=false;
-async function pull(){if(!sb||!session||!navigator.onLine)return;try{let more=true;while(more){
+let freshRes,freshOk=false;const freshP=new Promise(r=>freshRes=r);
+async function pull(){if(!sb||!session||!navigator.onLine)return false;try{let more=true;while(more){
   let q=sb.from(APP.table).select('*').order('updated_at',{ascending:true}).limit(1000);if(last)q=q.gte('updated_at',last);
   const{data,error}=await q;if(error)throw error;const before=last;changed=false;(data||[]).forEach(apply);more=(data||[]).length===1000&&last!==before}
-  saveLocal();notify();status()}catch(e){lastErr=e.message||String(e);status('err',lastErr)}}
+  saveLocal();notify();status();freshOk=true;freshRes(true);return true}catch(e){lastErr=e.message||String(e);status('err',lastErr);return false}}
 let chan=null;
 function realtime(){if(chan)return;chan=sb.channel('docs-'+APP.code).on('postgres_changes',{event:'*',schema:'public',table:APP.table},p=>{if(p.new&&p.new.path){changed=false;apply(p.new);if(changed){saveLocal();notify()}}}).subscribe(s=>{if(s==='SUBSCRIBED')pull()})}
 addEventListener('online',()=>{status();pull().then(flush)});addEventListener('offline',()=>status());
@@ -115,6 +116,6 @@ window.claude={use:async k=>{
   return null}};
 const meta=path=>{const r=rows[path];if(!r)return null;if(outbox[path])return{email:session?.user?.email||'',at:'',pending:true};return{email:r.e||'',at:r.u||''}};
 async function history(path,limit=100){if(!APP.history)throw new Error('historique indisponible');if(!sb||!navigator.onLine)throw new Error('hors ligne');let q=sb.from(APP.history).select('*').order('changed_at',{ascending:false}).limit(limit);if(path)q=q.eq('path',path);const{data,error}=await q;if(error)throw error;return data||[]}
-window['__'+APP.prefix+'Sync']={flush,pull,pendingCount,meta,history,me:()=>session?.user?.email||''};
+window['__'+APP.prefix+'Sync']={flush,pull,pendingCount,meta,history,me:()=>session?.user?.email||'',whenFresh:()=>freshP,isFresh:()=>freshOk};
 start();
 })();

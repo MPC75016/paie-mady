@@ -293,7 +293,7 @@ function vFixes(){
     html+=`<tr class="click${isTr(f.agent)?' trl':''}" data-e="fix" data-id="${esc(f.id)}"><td><b>${esc(f.agent)}</b>${isTr(f.agent)?' <span class="chip ok" title="Transféré pour paie">Transféré · verrouillé</span>':''}</td><td>${esc(f.contrat)}</td><td>${esc(f.groupe)}</td><td>${esc(f.site)}</td><td>${esc(f.horaires)}</td><td>${esc(f.repos)}</td><td class="num">${fH(num(f.hJour))}</td><td class="num">${fH(num(f.hSem))}</td><td class="num">${fH(num(f.hMois))}</td><td class="num">${fE(num(f.forfait))}</td><td style="min-width:220px">${fixInfos(f)}</td><td><button type="button" class="pt${f.pointage?' on':''}" data-pt="${esc(f.id)}" ${locked()||isTr(f.agent)?'disabled':''} aria-label="Pointage validé">${f.pointage?'Oui':'—'}</button></td></tr>`;
   }
   const ok=S.fixes.filter(f=>f.pointage).length;
-  return `<div class="tools"><h2>Sites fixes · ${esc(mLabel(S.M))}</h2>${search()}<button class="btn" data-a="import" ${locked()?'disabled':''}>Importer Excel</button><button class="btn pri" data-a="addFix" ${locked()?'disabled':''}>+ Ajouter un agent sur site</button></div>
+  return `<div class="tools"><h2>Sites fixes · ${esc(mLabel(S.M))}</h2>${search()}<button class="btn" data-a="import" ${locked()?'disabled':''}>Importer Excel</button>${prevMonth()?`<button class="btn" data-a="syncPrev" ${locked()?'disabled':''} title="Reprendre les informations du mois précédent">↻ Reprendre ${esc(mLabel(prevMonth()))}</button>`:''}<button class="btn pri" data-a="addFix" ${locked()?'disabled':''}>+ Ajouter un agent sur site</button></div>
   ${filt}<p class="mut" style="margin:-4px 0 12px;font-size:13px">${rows.length!==S.fixes.length?`<b>${rows.length}</b> ligne(s) affichée(s) sur ${S.fixes.length} · `:''}Pointages validés : <b>${ok} / ${S.fixes.length}</b>. Les absences et remplacements saisis s'affichent automatiquement dans « Informations complémentaires ».</p>
   ${rows.length?`<div class="scroll"><table><thead><tr><th>Agent</th><th>Contrat</th><th>Groupe</th><th>Site</th><th>Jours et horaires</th><th>Repos</th><th class="num">H / jour</th><th class="num">H / semaine</th><th class="num">H / mois</th><th class="num">Forfait</th><th>Informations complémentaires</th><th>Pointage validé</th></tr></thead><tbody>${html}</tbody></table></div>`:(S.fixes.length?`<div class="empty"><strong>Aucune ligne ne correspond aux filtres</strong><button class="btn" data-a="resetF">Effacer les filtres</button></div>`:`<div class="empty"><strong>Aucun agent sur site fixe ce mois-ci</strong>Ajoutez une ligne, ou importez votre fichier Excel actuel.</div>`)}`;
 }
@@ -647,7 +647,27 @@ function siteForm(s={}){openDlg(s.id?'Fiche site':'Nouveau site',`${F('nom','Nom
   {path:s.id&&'sites/'+s.id,onDel:s.id&&(()=>db.doc('sites/'+s.id).delete()),onSave:async v=>{if(!v.nom)return false;await(s.id?db.doc('sites/'+s.id).set(v):db.collection('sites').add(v));toast('Enregistré')}})}
 
 // ---------- mois
+const syncApi=()=>window.__paieSync;
+async function ensureFresh(){const sy=syncApi();if(!sy?.whenFresh)return true;if(sy.isFresh())return true;if(!navigator.onLine)return false;
+  return await Promise.race([sy.whenFresh(),new Promise(r=>setTimeout(()=>r(false),20000))])}
+const prevMonth=()=>S.moisList.map(m=>m.id).filter(x=>x<S.M).sort().pop()||null;
+async function syncPrevDlg(){const pm=prevMonth();if(!pm)return;
+  if(!(await ensureFresh())){toast('Connexion internet nécessaire');return}
+  const prev=(await db.collection('fixes').where('mois','==',pm).get()).docs.map(d=>({id:d.id,...d.data()}));
+  const cur=S.fixes;const byL=new Map(cur.map(f=>[f.ligne||f.id,f]));const diffs=[],adds=[];
+  for(const p of prev){const lg=p.ligne||p.id;const c=byL.get(lg)||cur.find(f=>norm(f.agent)===norm(p.agent)&&norm(f.site)===norm(p.site));
+    if(!c){if(!isTr(p.agent))adds.push(p);continue}if(isTr(c.agent))continue;
+    const ch=CARRY.filter(k=>String(p[k]??'')!==String(c[k]??''));if(ch.length)diffs.push({c,p,ch})}
+  const lab={agent:'agent',contrat:'contrat',groupe:'groupe',site:'site',horaires:'horaires',repos:'repos',hJour:'h/jour',hSem:'h/semaine',hMois:'h/mois',forfait:'forfait'};
+  const list=[...diffs.slice(0,60).map(x=>`<li><b>${esc(x.c.agent)}</b> · ${esc(x.c.site)} : ${x.ch.map(k=>esc(lab[k]+' '+(x.c[k]??'–')+' → '+(x.p[k]??'–'))).join(', ')}</li>`),...adds.slice(0,30).map(p=>`<li><b>${esc(p.agent)}</b> · ${esc(p.site)} : ligne absente, sera ajoutée</li>`)].join('');
+  openDlg('Reprendre les sites fixes de '+mLabel(pm),!diffs.length&&!adds.length?`<p class="full" style="margin:0">Tout est déjà identique à ${esc(mLabel(pm))} : rien à mettre à jour.</p>`:
+   `<p class="full" style="margin:0">${diffs.length} ligne(s) différente(s) et ${adds.length} ligne(s) manquante(s) par rapport à <b>${esc(mLabel(pm))}</b>. Les informations de base (agent, contrat, site, horaires, repos, heures, forfait) seront recopiées. Les <b>pointages</b> et les <b>informations complémentaires</b> de ${esc(mLabel(S.M))} sont conservés, rien n'est supprimé.</p><ul class="full" style="margin:0;max-height:300px;overflow:auto;font-size:13px">${list}</ul>`,
+   {onSave:async()=>{if(!diffs.length&&!adds.length)return;let n=0;for(const x of diffs){const up={};CARRY.forEach(k=>up[k]=x.p[k]??'');await db.doc('fixes/'+x.c.id).update(up);n++}
+     for(const p of adds){const lg=p.ligne||p.id;await db.doc('fixes/'+S.M+'_'+lg).set({...p,id:undefined,mois:S.M,ligne:lg,info:'',pointage:false});n++}toast(n+' ligne(s) mises à jour depuis '+mLabel(pm))}});
+  const sb=$('#dSave');if(sb)sb.textContent=diffs.length||adds.length?'Mettre à jour':'Fermer'}
 async function createMonth(id,keepInfo){
+  if(!(await ensureFresh())){toast("Connexion internet nécessaire pour créer un mois (pour reprendre les toutes dernières données).");return}
+  await new Promise(r=>setTimeout(r,300));
   if(S.moisList.some(m=>m.id===id)){S.M=id;subMonth();return}
   const prev=S.moisList.filter(m=>m.id<id).map(m=>m.id).sort().pop();
   await db.doc('mois/'+id).set({statut:'ouvert',cree:new Date().toISOString()});
@@ -761,6 +781,7 @@ document.addEventListener('click',async e=>{
   if(a==='syncNow'){window.__paieSync?.pull().then(()=>window.__paieSync.flush());toast('Synchronisation lancée')}
   if(a==='backup')exportBackup();if(a==='restore')$('#bkIn').click();
   if(a==='pw')pwForm();if(a==='lockNow')lockNow();
+  if(a==='syncPrev')syncPrevDlg();
   if(a==='import')$('#fileIn').click();
   if(a==='firstMonth')createMonth(START);
   if(a==='addP'){S.cfg.prestations.push({nom:'',mode:'Horaire',forfait:''});render()}
@@ -804,8 +825,10 @@ function subMonth(){
 let autoDone=false;
 async function autoMonth(){if(autoDone||!S.moisList.length)return;autoDone=true;
   const cur=new Date().toISOString().slice(0,7);if(S.moisList.some(m=>m.id>=cur))return;
+  if(!(await ensureFresh())){autoDone=false;return}await new Promise(r=>setTimeout(r,500));if(S.moisList.some(m=>m.id>=cur))return;
   try{const r=db.doc('mois/'+cur);const l=await r.acquire({holder:Math.random().toString(36).slice(2),ttlMs:120000});
     if(!l.acquired)return;if((await r.get()).exists)return;await createMonth(cur)}catch(e){}}
+addEventListener('online',()=>setTimeout(()=>autoMonth(),3000));
 function err(e){toast('Connexion à la base interrompue ('+(e?.code||'erreur')+')')}
 (async()=>{
   const timer=setTimeout(()=>{if(!S.ready.mois)$('#main').innerHTML='<div class="empty"><strong>La base de données ne répond pas encore</strong>Vérifiez votre connexion ; les données s\'afficheront dès qu\'elle répond.</div>'},10000);
