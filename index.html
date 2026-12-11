@@ -909,8 +909,10 @@ function parseBulletinSage(pages){
   const err=[];
   if(!B.nom)err.push('nom du salarié introuvable');
   if(!B.mois)err.push('période introuvable');
+  // fiche à zéro (aucun élément de salaire) : acceptée avec des montants nuls
+  if(B.brut===null&&B.nom&&B.mois&&!B.gains.some(g=>g.montant)){B.gains=[];B.zero=true;B.brut=0;B.cotSal??=0;B.cotPat??=0;B.net??=0;B.netAvantImpot??=0;B.coutEmployeur??=0;B.hPay??=0}
   if(B.brut===null)err.push('salaire brut introuvable');
-  if(B.cotPat===null)err.push('total des cotisations introuvable');
+  if(B.cotPat===null&&!B.zero)err.push('total des cotisations introuvable');
   if(B.coutEmployeur===null&&B.brut!==null&&B.cotPat!==null)B.coutEmployeur=r2(B.brut+B.cotPat);
   if(B.brut!=null){const sg=r2(B.gains.reduce((s,g)=>s+(g.montant||0),0));if(Math.abs(sg-B.brut)>0.05)err.push('la somme des lignes de salaire ('+sg+') ne correspond pas au brut ('+B.brut+')')}
   if(B.cotSal!=null){const s=r2(B.cotis.reduce((a,c)=>a+(c.mSal||0),0));if(Math.abs(s-B.cotSal)>0.05)err.push('cotisations salariales : '+s+' lu, '+B.cotSal+' attendu')}
@@ -945,7 +947,9 @@ function lineSplit(){const ctx=declCtx(),A={};
   // salarié avec fiche de paie et sans ligne cochée à la main : seules les heures de la fiche sont « déclarées »,
   // le reste de ses heures passe en coût global seul, réparti entre ses groupes au prorata
   const hb={},bb={};S.bul.forEach(b=>{if(!b.agent)return;const k=norm(b.agent);hb[k]=(hb[k]||0)+(b.hPay||0);bb[k]=(bb[k]||0)+(b.brut||0)});
-  Object.entries(A).forEach(([k,x])=>{if(!(k in hb)||ctx.expl.has(k))return;const cap=hb[k];if(cap<10||bb[k]/cap>40)return; // fiche au forfait : pas d'heures comparables
+  Object.entries(A).forEach(([k,x])=>{if(!(k in hb))return;
+    if(!bb[k]){Object.entries(x.D).forEach(([g,y])=>{const z=x.N[g]??={h:0,f:0};z.h+=y.h;z.f+=y.f;x.hors=(x.hors||0)+y.h});x.D={};return} // fiche à zéro
+    if(ctx.expl.has(k))return;const cap=hb[k];if(cap<10||bb[k]/cap>40)return; // fiche au forfait : pas d'heures comparables
     const tD=Object.values(x.D).reduce((a,y)=>a+y.h,0);if(tD<=cap+0.5)return;const r=(tD-cap)/tD;x.hors=tD-cap;
     Object.entries(x.D).forEach(([g,y])=>{if(y.h<=0)return;const m=y.h*r;y.h-=m;const z=x.N[g]??={h:0,f:0};z.h+=m})});
   return A}
@@ -1007,7 +1011,7 @@ function vMasseDetail(){
     +`<h3 class="msec">Déclarés · fiches de paie <span class="mut" style="font:500 14px Inter">${fr.length} / ${rows.length}</span></h3>${filt}${sTab}`
     +(est.length?`<h3 class="msec">Déclarés sans fiche · calcul par taux <span class="mut" style="font:500 14px Inter">${est.length}</span></h3><p class="mut" style="margin:-6px 0 10px;font-size:13px">Brut = heures × taux horaire ; charges = ${pct(cm.tauxSal)} salariales et ${pct(cm.tauxPat)} patronales (réglables dans « Synthèse ») ; forfaits ajoutés au net et au coût, sans charges. Importez la fiche de paie pour remplacer cette estimation par les montants réels.</p>${eTab}`:'')
     +`<h3 class="msec">Non déclaré · coût global seul <span class="mut" style="font:500 14px Inter">${fae.length} / ${ae.length}</span></h3><p class="mut" style="margin:-6px 0 10px;font-size:13px">Auto-entrepreneurs (contrat vide, « Non déclaré », « Hors IDF ») et heures des salariés en partie déclarés qui ne sont pas sur leur fiche (lignes non cochées « Déclaré » dans Sites fixes). Saisissez le taux horaire de chaque agent payé à l'heure : il est enregistré dans sa fiche agent et resservira les mois suivants.</p>${aTab}`
-    +(S.bul.length?`<h3 class="msec">Détail des cotisations et des taux</h3><p class="mut" style="margin:-6px 0 10px;font-size:13px">Total du mois pour toutes les fiches importées. Quand le taux varie d'un salarié à l'autre, la fourchette est indiquée.</p>${tTab}`:'');
+
 }
 // ---------- masse salariale : synthèse et évolution (sur le modèle du fichier Excel « Masse salariale mensuelle »)
 // Trois façons de compter une personne, comme dans le fichier :
@@ -1021,6 +1025,7 @@ const SK=['h','brut','cotSal','net','cotPat','cout'];
 function masseLines(){const SP=lineSplit(),ctx=declCtx(),c=mCfg();const L=[];
   S.bul.forEach(b=>{const v=mVals(b);const x=SP[norm(b.agent||'')];
     const flag='';
+    if(b.agent&&!v.brut&&!v.cout)return; // fiche à zéro : rien à compter, ses heures sont en coût global seul
     partsOf(b,SP).forEach(({g,p})=>L.push({agent:b.agent||b.nom,g,type:'Fiche de paie',h:v.hPay*p,brut:v.brut*p,cotSal:v.cotSal*p,net:v.net*p,cotPat:v.cotPat*p,cout:v.cout*p,pb:!b.agent?'Agent non reconnu':b.erreurs?.length?'Fiche à vérifier':g==='Non réparti'?'Aucune ligne déclarée dans l\'appli (non réparti)':flag,bul:b.id}));
     if(x)Object.entries(x.D).forEach(([g,y])=>{if(y.f)L.push({agent:b.agent,g,type:'Forfait appli (déclaré)',h:0,brut:0,cotSal:0,net:y.f,cotPat:0,cout:y.f,pb:''})})});
   Object.values(SP).forEach(x=>{const k=norm(x.agent);const tx=num(agent(x.agent)?.tauxH);const txN=tx||num(c.tauxAE);
