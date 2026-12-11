@@ -76,6 +76,7 @@ tr.vok td{background:light-dark(#e6f4ec,#14261c)!important}tr.vok td:first-child
 .mut{color:var(--mut)}
 .empty{padding:48px 20px;text-align:center;color:var(--mut)}
 .empty strong{display:block;color:var(--ink);font:600 22px/1.2 "Source Serif 4",serif;margin-bottom:6px}
+.msec{font:600 19px/1.2 "Source Serif 4",Georgia,serif;margin:26px 0 10px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:16px}
 .kpi{background:var(--panel);border-radius:8px;padding:12px 14px}
 .kpi b{display:block;font:600 clamp(22px,3vw,30px)/1.1 "Source Serif 4",serif}
@@ -170,11 +171,12 @@ main.recap td{padding-top:6px;padding-bottom:6px}main.recap td:nth-child(2){whit
   <button role="tab" data-t="abs">Absences &amp; remplacements<span class="n" id="nA"></span></button>
   <button role="tab" data-t="int">Interventions<span class="n" id="nI"></span></button>
   <button role="tab" data-t="recap">Récap paie</button>
+  <button role="tab" data-t="masse">Masse salariale<span class="n" id="nB"></span></button>
   <button role="tab" data-t="param">Paramètres</button>
 </nav>
 <main id="main"><div class="empty"><strong>Chargement…</strong>Connexion à la base de données.</div></main>
 <dialog id="dlg"><form method="dialog" id="dform"></form></dialog>
-<input type="file" id="fileIn" accept=".xlsx,.xls,.csv" hidden><input type="file" id="bkIn" accept=".json,application/json" hidden>
+<input type="file" id="fileIn" accept=".xlsx,.xls,.csv" hidden><input type="file" id="bkIn" accept=".json,application/json" hidden><input type="file" id="bulIn" accept=".pdf,application/pdf" multiple hidden>
 <datalist id="dlAgents"></datalist><datalist id="dlSites"></datalist>
 <div id="lockScr"><form id="lockForm" autocomplete="off"><div class="tab-red" style="width:44px;height:8px;margin:0 auto 18px"></div><h2>Paie des agents</h2><p class="mut" id="lockMsg">Chargement…</p><input type="password" id="lockPw" placeholder="Mot de passe" aria-label="Mot de passe" hidden><button class="btn pri" id="lockBtn" hidden>Ouvrir l'application</button><p id="lockErr" class="lerr" role="alert"></p></form></div>
 <div id="gateScr"><form id="gateForm" autocomplete="on"><div class="tab-red" style="width:44px;height:8px;margin:0 auto 18px"></div><h2>Paie des agents</h2><p class="mut" id="gateMsg"></p>
@@ -208,7 +210,7 @@ function monthTheme(){const r=document.documentElement.style;if(!S.M){['--pri','
 const norm=s=>String(s||'').trim().toLowerCase();
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),3200)};
 
-const S={sort:{},tr:{},agents:[],sites:[],moisList:[],fixes:[],abs:[],int:[],cfg:{contrats:[],groupes:[],absences:[],prestations:[]},M:null,tab:'fixes',q:'',grp:[],fA:[],fS:[],fC:[],fP:[],fX:[],rG:[],rS:[],rA:[],rC:[],rP:[],rV:[],rX:[],rT:[],aG:[],aS:[],aA:[],aT:[],aR:[],aX:[],aV:[],iG:[],iS:[],iA:[],iP:[],iM:[],iX:[],iV:[],openF:null,ready:{}};
+const S={sort:{},tr:{},bul:[],mG:[],agents:[],sites:[],moisList:[],fixes:[],abs:[],int:[],cfg:{contrats:[],groupes:[],absences:[],prestations:[]},M:null,tab:'fixes',q:'',grp:[],fA:[],fS:[],fC:[],fP:[],fX:[],rG:[],rS:[],rA:[],rC:[],rP:[],rV:[],rX:[],rT:[],aG:[],aS:[],aA:[],aT:[],aR:[],aX:[],aV:[],iG:[],iS:[],iA:[],iP:[],iM:[],iX:[],iV:[],openF:null,ready:{}};
 let db=null,downloads=null,unF=null,unI=null,unT=null;
 
 const slug=s=>norm(s).normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'x';
@@ -255,15 +257,15 @@ function render0(){
   $('#bLock').disabled=!S.M;
   $('#bExport').disabled=!S.M;
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===S.tab));
-  $('#nF').textContent=S.M?S.fixes.length:'';$('#nA').textContent=S.M?absOfMonth().length:'';$('#nI').textContent=S.M?S.int.length:'';
+  $('#nF').textContent=S.M?S.fixes.length:'';$('#nA').textContent=S.M?absOfMonth().length:'';$('#nI').textContent=S.M?S.int.length:'';$('#nB').textContent=S.M&&S.bul.length?S.bul.length:'';
   $('#dlAgents').innerHTML=S.agents.map(a=>`<option value="${esc(a.nom)}">`).join('');
   $('#dlSites').innerHTML=S.sites.map(s=>`<option value="${esc(s.nom)}">`).join('');
   monthTheme();$('#moisSel').style.borderColor='var(--pri)';
-  const m=$('#main');m.className=S.tab==='param'?'':'app'+(S.tab==='recap'?' recap':'');
+  const m=$('#main');m.className=S.tab==='param'||S.tab==='masse'?'':'app'+(S.tab==='recap'?' recap':'');
   if(S.tab==='param'){m.innerHTML=vParam();applyCols();applySort();return}
   if(!S.M){m.innerHTML=`<div class="empty"><strong>Aucun mois de paie pour l'instant</strong>Vous venez de l'ancienne application ? Allez dans <b>Paramètres → Restaurer une sauvegarde</b> avant tout.<br>Sinon, démarrez votre premier mois puis ajoutez vos agents sur sites fixes.<br><br><button class="btn pri" data-a="firstMonth">Démarrer ${esc(mLabel(START))}</button></div>`;return}
   const lock=L?`<div class="banner lock">Ce mois est clôturé : il est conservé dans l'historique en lecture seule. Cliquez sur « Rouvrir le mois » pour le modifier.</div>`:'';
-  m.innerHTML=lock+({fixes:vFixes,abs:vAbs,int:vInt,recap:vRecap}[S.tab])();applyCols();applySort();
+  m.innerHTML=(S.tab==='masse'?'':lock)+({fixes:vFixes,abs:vAbs,int:vInt,recap:vRecap,masse:vMasse}[S.tab])();applyCols();applySort();
 }
 const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y));
 const inF=(k,v)=>!S[k].length||S[k].includes(v||'');
@@ -450,7 +452,7 @@ function recapDetail(name){
 }
 
 // ---------- sauvegarde / restauration
-const BK_COLS=['agents','sites','config','mois','fixes','absences','interventions','transferts'];
+const BK_COLS=['agents','sites','config','mois','fixes','absences','interventions','transferts','bulletins'];
 async function backupJson(){const docs=[];for(const c of BK_COLS){const s=await db.collection(c).get();s.docs.forEach(d=>{if(c==='config'&&d.id==='securite')return;docs.push({path:c+'/'+d.id,data:d.data()})})}
   return JSON.stringify({app:'paie-mady-proclean',version:1,exporte:new Date().toISOString(),docs})}
 async function exportBackup(){if(!downloads){toast('Téléchargement indisponible ici');return}try{const j=await backupJson();await downloads.save({filename:`Sauvegarde paie MADY PROCLEAN ${new Date().toISOString().slice(0,10)}.json`,data:j});toast('Sauvegarde enregistrée ('+JSON.parse(j).docs.length+' éléments)')}catch(e){if(e?.code!=='declined')toast('Sauvegarde impossible : '+(e?.message||e?.code))}}
@@ -770,8 +772,10 @@ document.addEventListener('click',async e=>{
     if(!o||locked())return;const ag=coll==='absences'?[o.agent,...remsOf(o).map(r=>r.agent)]:[o.agent];const tr=ag.find(isTr);if(tr){toast(trMsg(tr));return}
     t.disabled=true;try{await db.doc(coll+'/'+id).update({valide:!o.valide})}catch(er){toast('Erreur : '+er.message)}return}
   if(t.dataset.pt){e.stopPropagation();const f=S.fixes.find(x=>x.id===t.dataset.pt);if(f&&isTr(f.agent)){toast(trMsg(f.agent));return}if(f&&!locked()){t.disabled=true;try{await db.doc('fixes/'+f.id).update({pointage:!f.pointage})}catch(er){toast('Erreur : '+er.message)}}return}
+  if(t.dataset.bul){e.preventDefault();bulDetail(t.dataset.bul);return}
+  if(t.dataset.mg){S.mG=[t.dataset.mg];render();return}
   if(t.dataset.delp!=null){S.cfg.prestations.splice(+t.dataset.delp,1);render();return}
-  if(t.dataset.e){const id=t.dataset.id;if($('#dlg').open&&t.closest('#dlg'))$('#dlg').close();({recap:()=>recapDetail(id),fix:()=>fixForm(S.fixes.find(x=>x.id===id)),abs:()=>absForm(S.abs.find(x=>x.id===id)),int:()=>intForm(S.int.find(x=>x.id===id)),agent:()=>agentForm(S.agents.find(x=>x.id===id)),site:()=>siteForm(S.sites.find(x=>x.id===id))})[t.dataset.e]();return}
+  if(t.dataset.e){const id=t.dataset.id;if($('#dlg').open&&t.closest('#dlg'))$('#dlg').close();({bul:()=>bulDetail(id),recap:()=>recapDetail(id),fix:()=>fixForm(S.fixes.find(x=>x.id===id)),abs:()=>absForm(S.abs.find(x=>x.id===id)),int:()=>intForm(S.int.find(x=>x.id===id)),agent:()=>agentForm(S.agents.find(x=>x.id===id)),site:()=>siteForm(S.sites.find(x=>x.id===id))})[t.dataset.e]();return}
   if(t.dataset.reset){t.dataset.reset.split(',').forEach(k=>S[k]=[]);S.q='';S.openF=null;render();return}
   const a=t.dataset.a;if(!a)return;
   if(a==='addFix')fixForm();if(a==='addAbs')absForm();if(a==='addInt')intForm();if(a==='addAgent')agentForm();if(a==='addSite')siteForm();
@@ -783,6 +787,8 @@ document.addEventListener('click',async e=>{
   if(a==='pw')pwForm();if(a==='lockNow')lockNow();
   if(a==='syncPrev')syncPrevDlg();
   if(a==='import')$('#fileIn').click();
+  if(a==='importBul')$('#bulIn').click();if(a==='exportMasse')exportMasse();
+  if(a==='resetM'){S.mG=[];S.q='';S.openF=null;render()}
   if(a==='firstMonth')createMonth(START);
   if(a==='addP'){S.cfg.prestations.push({nom:'',mode:'Horaire',forfait:''});render()}
   if(a==='saveCfg'){const ls=id=>$(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
@@ -812,14 +818,224 @@ $('#bNew').onclick=newMonthDlg;
 $('#bLock').onclick=async()=>{if(!S.M)return;const L=locked();try{await db.doc('mois/'+S.M).update({statut:L?'ouvert':'cloture'});toast(L?'Mois rouvert':'Mois clôturé et archivé')}catch(e){toast('Erreur : '+e.message)}};
 $('#bExport').onclick=exportExcel;
 $('#bkIn').onchange=e=>{const f=e.target.files[0];if(f)importBackup(f);e.target.value=''};
+$('#bulIn').onchange=e=>{const f=e.target.files;if(f?.length)importBulletins(f);e.target.value=''};
 $('#fileIn').onchange=e=>{const f=e.target.files[0];if(f)importExcel(f);e.target.value=''};
 
+// ---------- masse salariale (fiches de paie Sage importées en PDF)
+// La lecture se fait dans le navigateur : le PDF n'est jamais envoyé ni conservé, seuls les chiffres sont enregistrés.
+let pdfjsP=null;
+function loadPdfjs(){return pdfjsP??=import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';return m}).catch(e=>{pdfjsP=null;throw e})}
+async function pdfPages(file){const lib=await loadPdfjs();const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const pages=[];
+  for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);const tc=await p.getTextContent();pages.push(tc.items.filter(it=>it.str&&it.str.trim()).map(it=>({s:it.str,x:it.transform[4],y:it.transform[5],w:it.width})))}
+  doc.destroy?.();return pages}
+// Lecture d'un bulletin de paie Sage (texte positionné extrait par pdf.js) =====
+// pages : [[{s, x, y, w}]]  (x, y en points PDF, y depuis le bas)
+function parseBulletinSage(pages){
+  const N=v=>{const t=String(v).replace(/\s/g,'').replace(',','.');return /^-?\d+(\.\d+)?$/.test(t)?parseFloat(t):null};
+  const r2=v=>Math.round(v*100)/100;
+  // colonnes repérées par le bord droit du nombre
+  const col=it=>{const xr=it.x+it.w;return xr<=390?'base':xr<=432?'tSal':xr<=482?'mSal':xr<=524?'tPat':'mPat'};
+  const lines=[];
+  pages.forEach((items,pi)=>{
+    const rows=[];
+    items.slice().sort((a,b)=>b.y-a.y||a.x-b.x).forEach(it=>{
+      let r=rows.find(r=>Math.abs(r.y-it.y)<2.5);if(!r){r={y:it.y,items:[]};rows.push(r)}r.items.push(it)});
+    rows.sort((a,b)=>b.y-a.y).forEach(r=>{r.items.sort((a,b)=>a.x-b.x);r.page=pi;lines.push(r)});
+  });
+  const txt=r=>r.items.map(i=>i.s).join(' ').replace(/\s+/g,' ').trim();
+  const label=r=>r.items.filter(i=>i.x<340).map(i=>i.s).join(' ').replace(/\s+/g,' ').trim();
+  const nums=r=>{const o={};r.items.filter(i=>i.x>=340&&N(i.s)!==null).forEach(i=>{o[col(i)]=N(i.s)});return o};
+  const B={matricule:'',civilite:'',nom:'',emploi:'',qualif:'',entree:'',debut:'',fin:'',mois:'',paiement:'',
+    gains:[],cotis:[],autres:[],brut:null,cotSal:null,cotPat:null,allegements:0,retenuesFiscales:null,
+    netSocial:null,netAvantImpot:null,netImposable:null,pasTaux:null,pas:null,net:null,coutEmployeur:null,
+    hTrav:null,hPay:null,hSupp:null,cumuls:null};
+  let state='head',cat='';
+  for(const r of lines){
+    const t=txt(r),lb=label(r),n=nums(r);
+    // ----- en-tête (chaque page le répète : on garde la première valeur)
+    let m;
+    if(!B.matricule&&(m=t.match(/^Code\s*:\s*(\S+)/)))B.matricule=m[1];
+    if(!B.emploi&&(m=t.match(/^Emploi\s*:\s*(.+)$/)))B.emploi=m[1].trim();
+    if(!B.qualif&&(m=t.match(/^Echelon\s*:\s*(\S+)/)))B.qualif=m[1];
+    if(!B.entree&&(m=t.match(/^Anciennet[ée]\s*:\s*(\d{2}\/\d{2}\/\d{4})/)))B.entree=m[1];
+    if(!B.debut&&(m=t.match(/P[ée]riode du (\d{2})\/(\d{2})\/(\d{4}) au (\d{2}\/\d{2}\/\d{4})/))){B.debut=m[1]+'/'+m[2]+'/'+m[3];B.fin=m[4];B.mois=m[3]+'-'+m[2]}
+    if(!B.paiement&&(m=t.match(/Paiement, le (\d{2}\/\d{2}\/\d{4})/)))B.paiement=m[1];
+    if(!B.nom){const it=r.items.find(i=>i.x>290&&i.x<340&&/^(M\.|Mme|Mlle|Monsieur|Madame)\s+\S/.test(i.s.trim()));
+      if(it){const s=it.s.trim();const c=s.match(/^(M\.|Mme|Mlle|Monsieur|Madame)\s+/);B.civilite=c[1];B.nom=s.slice(c[0].length).trim()}}
+    // ----- cumuls (ligne « Période » du bas)
+    if(/^P[ée]riode\s+[-\d]/.test(t)&&!B.cumuls){const v=r.items.slice(1).map(i=>N(i.s)).filter(x=>x!==null);
+      if(v.length>=8){B.cumuls=v;B.hTrav=v[5];B.hPay=v[6];B.hSupp=v[7]}}
+    if(/^Total vers[ée] par l'employeur/i.test(t)){const v=r.items.map(i=>N(i.s)).filter(x=>x!==null);if(v.length)B.coutEmployeur=v[v.length-1];continue}
+    // ----- corps du bulletin
+    if(/^Libell[ée]\s+Base/.test(t)){if(state==='head'&&B.brut===null)state='gains';continue}
+    if(state==='gains'){
+      if(/^Total Brut/i.test(lb)){B.brut=n.mSal??n.mPat??null;state='cotis';continue}
+      if(lb&&Object.keys(n).length)B.gains.push({lib:lb,base:n.base??null,taux:n.tSal??null,montant:n.mSal??null});
+      continue}
+    if(state==='cotis'){
+      if(/^Total des cotisations/i.test(lb)){B.cotSal=n.mSal!=null?-n.mSal:0;B.cotPat=n.mPat!=null?-n.mPat:0;state='apres';continue}
+      if(!Object.keys(n).length){if(lb)cat=lb;continue}
+      const exo=/EXON[ÉE]RATION|ALL[ÈE]GEMENT/i.test(lb);
+      if(r.items[0].x<25.5)cat=''; // ligne non indentée : hors rubrique (SANTE, RETRAITE…)
+      const c={cat,lib:lb,base:n.base??null,tSal:n.tSal??null,mSal:n.mSal!=null?-n.mSal:null,tPat:n.tPat??null,mPat:n.mPat!=null?-n.mPat:null};
+      if(exo){B.allegements+=n.mPat??0;c.exo=true}
+      B.cotis.push(c);continue}
+    if(state==='apres'){
+      if(/^Dont montant des retenues fiscales/i.test(lb)){B.retenuesFiscales=-(n.mPat??n.mSal??0);continue}
+      if(/^Montant Net social/i.test(lb)){B.netSocial=n.mPat??n.mSal;continue}
+      if(/^Net [àa] payer avant imp[ôo]t/i.test(lb)){B.netAvantImpot=n.mPat??n.mSal;state='impot';continue}
+      if(lb&&Object.keys(n).length){const v=n.mSal??n.mPat;B.autres.push({lib:lb,base:n.base??null,taux:n.tSal??null,montant:v})}
+      continue}
+    if(state==='impot'){
+      if(/^Montant net imposable/i.test(lb)){B.netImposable=n.mSal??null;continue}
+      if(/^Imp[ôo]t sur le revenu pr[ée]lev[ée]/i.test(lb)){B.pasTaux=n.tSal??null;B.pas=n.mSal!=null?-n.mSal:0;continue}
+      if(/^Net [àa] payer$/i.test(t.replace(/\s[-\d.,]+$/,''))){const v=r.items.map(i=>N(i.s)).filter(x=>x!==null);if(v.length)B.net=v[v.length-1];continue}
+      // le net payé peut aussi apparaître seul juste après la ligne d'impôt
+      if(B.net===null&&r.items.length===1&&N(t)!==null&&B.pas!==null){B.net=N(t);continue}
+    }
+  }
+  if(B.net===null&&B.netAvantImpot!=null)B.net=r2(B.netAvantImpot-(B.pas||0));
+  // contrôles
+  const err=[];
+  if(!B.nom)err.push('nom du salarié introuvable');
+  if(!B.mois)err.push('période introuvable');
+  if(B.brut===null)err.push('salaire brut introuvable');
+  if(B.cotPat===null)err.push('total des cotisations introuvable');
+  if(B.coutEmployeur===null&&B.brut!==null&&B.cotPat!==null)B.coutEmployeur=r2(B.brut+B.cotPat);
+  if(B.brut!=null){const sg=r2(B.gains.reduce((s,g)=>s+(g.montant||0),0));if(Math.abs(sg-B.brut)>0.05)err.push('la somme des lignes de salaire ('+sg+') ne correspond pas au brut ('+B.brut+')')}
+  if(B.cotSal!=null){const s=r2(B.cotis.reduce((a,c)=>a+(c.mSal||0),0));if(Math.abs(s-B.cotSal)>0.05)err.push('cotisations salariales : '+s+' lu, '+B.cotSal+' attendu')}
+  if(B.cotPat!=null){const s=r2(B.cotis.reduce((a,c)=>a+(c.mPat||0),0));if(Math.abs(s-B.cotPat)>0.05)err.push('cotisations patronales : '+s+' lu, '+B.cotPat+' attendu')}
+  B.allegements=r2(B.allegements);B.erreurs=err;
+  return B;
+}
+// rapprochement nom du bulletin ↔ agent de l'application
+const nameToks=s=>norm(s).replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).sort();
+function matchAgent(nom,mat,map){
+  if(mat&&map[mat]&&agent(map[mat]))return agent(map[mat]).nom;
+  const b=nameToks(nom),bs=b.join(' ');if(!b.length)return'';
+  const all=uniq([...S.agents.map(a=>a.nom),...S.fixes.map(f=>f.agent),...S.int.map(i=>i.agent)]);
+  let hit=all.find(n=>nameToks(n).join(' ')===bs);if(hit)return hit;
+  const inc=(a,b)=>a.every(t=>b.includes(t));
+  const c=all.filter(n=>{const t=nameToks(n);return t.length>1&&b.length>1&&(inc(t,b)||inc(b,t))});
+  return c.length===1?c[0]:'';
+}
+// heures de chaque agent par groupe de chantier ce mois-ci (pour répartir le coût au prorata)
+function groupHours(){const H={},F={};const add=(o,a,g,v)=>{if(!a||!v)return;const k=norm(a);(o[k]??={})[g||'Sans groupe']=((o[k]??{})[g||'Sans groupe']||0)+v};
+  S.fixes.forEach(f=>{add(H,f.agent,f.groupe||gOf(f.site),num(f.hMois));add(F,f.agent,f.groupe||gOf(f.site),num(f.forfait))});
+  absOfMonth().forEach(a=>{add(H,a.agent,gOf(a.site),-absDedIn(a,S.M));add(F,a.agent,gOf(a.site),-absDedEIn(a,S.M))});
+  S.int.forEach(i=>{const c=intCalc(i);add(H,i.agent,gOf(i.site),c.heures);add(F,i.agent,gOf(i.site),c.forfait)});
+  return{H,F}}
+function partsOf(b,gh){const k=norm(b.agent||'');const pick=o=>{const m=o[k];if(!m)return null;const e=Object.entries(m).filter(([,v])=>v>0);const t=e.reduce((s,[,v])=>s+v,0);return t>0?e.map(([g,v])=>({g,h:o===gh.H?v:0,p:v/t})):null};
+  return(b.agent&&(pick(gh.H)||pick(gh.F)))||[{g:'Non réparti',h:0,p:1}]}
+const bIndem=b=>r2((b.autres||[]).reduce((s,x)=>s+(x.montant>0?x.montant:0),0));
+const bCout=b=>r2((b.coutEmployeur??((b.brut||0)+(b.cotPat||0)))+bIndem(b));
+const pct=v=>isFinite(v)&&v?(v*100).toLocaleString('fr-FR',{maximumFractionDigits:1})+' %':'–';
+const tx=v=>v==null?'':v.toLocaleString('fr-FR',{maximumFractionDigits:4})+' %';
+const MK=['brut','cotSal','cotPat','allegements','net','indem','cout','hPay'];
+const mVals=b=>({brut:b.brut||0,cotSal:b.cotSal||0,cotPat:b.cotPat||0,allegements:b.allegements||0,net:b.net||0,indem:bIndem(b),cout:bCout(b),hPay:b.hPay||0});
+function masseData(){const gh=groupHours();const G={},T=Object.fromEntries(MK.map(k=>[k,0]));const rows=[];
+  S.bul.forEach(b=>{const v=mVals(b);MK.forEach(k=>T[k]+=v[k]);const parts=partsOf(b,gh);rows.push({b,v,parts});
+    parts.forEach(({g,p})=>{const x=G[g]??={g,n:0,...Object.fromEntries(MK.map(k=>[k,0]))};x.n++;MK.forEach(k=>x[k]+=v[k]*p)})});
+  return{G:Object.values(G).sort((a,b)=>a.g==='Non réparti'?1:b.g==='Non réparti'?-1:b.cout-a.cout),T,rows}}
+function tauxData(list){const R={};list.forEach(b=>(b.cotis||[]).forEach(c=>{const k=(c.cat?c.cat+' · ':'')+c.lib;const x=R[k]??={k,cat:c.cat,lib:c.lib,base:0,mSal:0,mPat:0,tS:new Set(),tP:new Set(),n:0,exo:!!c.exo};
+  x.n++;x.base+=c.base||0;x.mSal+=c.mSal||0;x.mPat+=c.mPat||0;if(c.tSal!=null)x.tS.add(c.tSal);if(c.tPat!=null)x.tP.add(c.tPat)}));return Object.values(R)}
+const tRange=s=>{const a=[...s].sort((x,y)=>x-y);return!a.length?'–':a.length===1?tx(a[0]):tx(a[0])+' à '+tx(a[a.length-1])};
+function vMasse(){
+  const{G,T,rows}=masseData();const kp=(v,l,t)=>`<div class="kpi"${t?` title="${esc(t)}"`:''}><b>${v}</b><span>${l}</span></div>`;
+  const recapNames=recapAll().map(r=>r.agent);const got=new Set(S.bul.map(b=>norm(b.agent||'')));
+  const sans=recapNames.filter(n=>!got.has(norm(n)));const inc=S.bul.filter(b=>!b.agent);const errs=S.bul.filter(b=>b.erreurs?.length);
+  const head=`<div class="tools"><h2>Masse salariale · ${esc(mLabel(S.M))}</h2><button class="btn pri" data-a="importBul">Importer des fiches de paie (PDF)</button>${S.bul.length?'<button class="btn" data-a="exportMasse">Exporter Excel</button>':''}</div>`;
+  if(!S.bul.length)return head+`<div class="empty"><strong>Aucune fiche de paie importée pour ${esc(mLabel(S.M))}</strong>Cliquez sur « Importer des fiches de paie (PDF) » et sélectionnez les bulletins du mois (un PDF par salarié, plusieurs à la fois si vous voulez).<br>L'application lit le brut, les cotisations, les taux, le net et le coût employeur, puis répartit le coût par groupe de chantier au prorata des heures du mois.<br><span class="mut" style="font-size:13px">Les PDF restent sur votre ordinateur : seuls les montants sont enregistrés.</span></div>`;
+  const alerts=[inc.length?`<b>${inc.length} fiche(s) sans agent reconnu</b> : ${inc.map(b=>`<button type="button" class="lnk" data-bul="${esc(b.id)}">${esc(b.nom)}</button>`).join(', ')}. Cliquez pour choisir l'agent ; en attendant, leur coût est « Non réparti ».`:'',
+    errs.length?`<b>${errs.length} fiche(s) à vérifier</b> (lecture incomplète) : ${errs.map(b=>`<button type="button" class="lnk" data-bul="${esc(b.id)}">${esc(b.nom)}</button>`).join(', ')}.`:'',
+    sans.length?`<b>${sans.length} agent(s) du récap sans fiche importée</b> : ${sans.map(esc).join(', ')}.`:''].filter(Boolean);
+  const kpis=`<div class="kpis">${kp(fE(r2(T.cout)),'coût total employeur','Brut + cotisations patronales + indemnités non soumises (transport…)')}${kp(fE(r2(T.brut)),'salaire brut')}${kp(fE(r2(T.cotPat)),'cotisations patronales','Après allègements')}${kp(fE(r2(T.cotSal)),'cotisations salariales')}${kp(fE(r2(T.net)),'net payé')}${kp(fE(r2(T.allegements)),'allègements de cotisations')}${kp(pct(T.cotPat/T.brut),'taux de charges patronales','Cotisations patronales ÷ brut')}${kp(T.hPay?fE(r2(T.cout/T.hPay)):'–','coût moyen par heure payée')}</div>`;
+  const gRows=G.map(x=>`<tr class="click" data-mg="${esc(x.g)}" title="Filtrer les salariés de ce groupe"><td><b>${esc(x.g)}</b></td><td class="num">${x.n}</td><td class="num">${fH(x.hPay)}</td><td class="num">${fE(r2(x.brut))}</td><td class="num">${fE(r2(x.cotSal))}</td><td class="num">${fE(r2(x.cotPat))}</td><td class="num">${fE(r2(x.net))}</td><td class="num">${fE(r2(x.indem))}</td><td class="num"><b>${fE(r2(x.cout))}</b></td><td class="num">${pct(x.cout/T.cout)}</td><td class="num">${x.hPay?fE(r2(x.cout/x.hPay)):'–'}</td></tr>`).join('');
+  const gTab=`<div class="scroll"><table><thead><tr><th>Groupe de chantier</th><th class="num">Salariés</th><th class="num">Heures payées</th><th class="num">Brut</th><th class="num">Cotis. salariales</th><th class="num">Cotis. patronales</th><th class="num">Net payé</th><th class="num">Indemnités</th><th class="num">Coût total</th><th class="num">Part</th><th class="num">Coût / heure</th></tr></thead><tbody>${gRows}</tbody><tfoot><tr><td>Total</td><td class="num">${S.bul.length}</td><td class="num">${fH(T.hPay)}</td><td class="num">${fE(r2(T.brut))}</td><td class="num">${fE(r2(T.cotSal))}</td><td class="num">${fE(r2(T.cotPat))}</td><td class="num">${fE(r2(T.net))}</td><td class="num">${fE(r2(T.indem))}</td><td class="num">${fE(r2(T.cout))}</td><td class="num">100 %</td><td class="num">${T.hPay?fE(r2(T.cout/T.hPay)):'–'}</td></tr></tfoot></table></div>`;
+  const allG=uniq(G.map(x=>x.g));const fr=rows.filter(r=>(!S.mG.length||r.parts.some(p=>S.mG.includes(p.g)))&&match(r.b.nom,r.b.agent,r.b.matricule,...r.parts.map(p=>p.g))).sort((a,b)=>(a.b.nom||'').localeCompare(b.b.nom||''));
+  const sRows=fr.map(({b,v,parts})=>`<tr class="click" data-e="bul" data-id="${esc(b.id)}" title="Voir le détail du bulletin"><td><b>${esc(b.nom)}</b>${b.agent&&nameToks(b.agent).join(' ')!==nameToks(b.nom).join(' ')?`<br><span class="mut" style="font-size:12px">= ${esc(b.agent)}</span>`:''}${!b.agent?'<br><span class="chip abs">Agent à choisir</span>':''}${b.erreurs?.length?'<br><span class="chip abs">À vérifier</span>':''}</td><td>${esc(b.matricule)}</td><td>${esc(b.emploi)}</td><td>${parts.map(p=>`<span class="chip">${esc(p.g)}${parts.length>1?' · '+pct(p.p):''}</span>`).join('')}</td><td class="num">${fH(v.hPay)}</td><td class="num">${fE(v.brut)}</td><td class="num">${fE(v.cotSal)}</td><td class="num">${fE(v.cotPat)}</td><td class="num">${fE(v.net)}</td><td class="num"><b>${fE(v.cout)}</b></td><td class="num">${pct(v.cotPat/v.brut)}</td></tr>`).join('');
+  const sTab=`<div class="filters">${ms('mG','Groupe de chantier',allG)}${search()}${S.mG.length||S.q?'<button class="btn ghost" data-a="resetM">Effacer les filtres</button>':''}</div><div class="scroll"><table><thead><tr><th>Salarié</th><th>Matricule</th><th>Emploi</th><th>Groupes</th><th class="num">Heures payées</th><th class="num">Brut</th><th class="num">Cotis. salariales</th><th class="num">Cotis. patronales</th><th class="num">Net payé</th><th class="num">Coût total</th><th class="num">Taux charges pat.</th></tr></thead><tbody>${sRows||'<tr><td colspan="11" class="mut">Aucun salarié ne correspond aux filtres.</td></tr>'}</tbody></table></div>`;
+  const td=tauxData(S.bul);let lastCat=null;
+  const tRows=td.map(x=>{const g=x.cat&&x.cat!==lastCat?`<tr class="grp"><td colspan="7">${esc(x.cat)}</td></tr>`:'';lastCat=x.cat||null;
+    return g+`<tr><td>${x.cat?'&nbsp;&nbsp;':''}${esc(x.lib)}</td><td class="num">${x.base?fE(r2(x.base)):'–'}</td><td class="num">${tRange(x.tS)}</td><td class="num">${fE(r2(x.mSal))}</td><td class="num">${tRange(x.tP)}</td><td class="num">${x.exo?'−'+fE(r2(-x.mPat)):fE(r2(x.mPat))}</td><td class="num">${x.n}</td></tr>`}).join('');
+  const tTab=`<div class="scroll"><table><thead><tr><th>Cotisation</th><th class="num">Base totale</th><th class="num">Taux salarial</th><th class="num">Montant salarial</th><th class="num">Taux patronal</th><th class="num">Montant patronal</th><th class="num">Bulletins</th></tr></thead><tbody>${tRows}</tbody><tfoot><tr><td>Total</td><td></td><td></td><td class="num">${fE(r2(T.cotSal))}</td><td></td><td class="num">${fE(r2(T.cotPat))}</td><td></td></tr></tfoot></table></div>`;
+  return head+(alerts.length?`<div class="banner lock">${alerts.join('<br>')}</div>`:'')+kpis
+    +`<h3 class="msec">Par groupe de chantier</h3><p class="mut" style="margin:-6px 0 10px;font-size:13px">Le coût d'un salarié présent dans plusieurs groupes est réparti au prorata de ses heures du mois (sites fixes − absences + interventions et remplacements). Cliquez sur un groupe pour filtrer la liste des salariés.</p>${gTab}`
+    +`<h3 class="msec">Par salarié <span class="mut" style="font:500 14px Inter">${fr.length} / ${rows.length}</span></h3>${sTab}`
+    +`<h3 class="msec">Détail des cotisations et des taux</h3><p class="mut" style="margin:-6px 0 10px;font-size:13px">Total du mois pour toutes les fiches importées. Quand le taux varie d'un salarié à l'autre, la fourchette est indiquée.</p>${tTab}`;
+}
+function bulDetail(id){const b=S.bul.find(x=>x.id===id);if(!b)return;const v=mVals(b);const parts=partsOf(b,groupHours());
+  const kp=(x,l)=>`<div class="kpi"><b>${x}</b><span>${l}</span></div>`;
+  const tbl=(head,rows)=>`<div class="scroll full"><table><thead><tr>${head.map(x=>`<th${/^(Base|Taux|Montant|Heures|Part|Coût|Brut|Net)/.test(x)?' class="num"':''}>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  const ags=uniq([...S.agents.map(a=>a.nom),...recapAll().map(r=>r.agent)]);
+  let lc=null;const cRows=(b.cotis||[]).map(c=>{const g=c.cat&&c.cat!==lc?`<tr class="grp"><td colspan="6">${esc(c.cat)}</td></tr>`:'';lc=c.cat||null;
+    return g+`<tr><td>${c.cat?'&nbsp;&nbsp;':''}${esc(c.lib)}</td><td class="num">${c.base!=null?fE(c.base):''}</td><td class="num">${tx(c.tSal)}</td><td class="num">${c.mSal!=null?fE(c.mSal):''}</td><td class="num">${tx(c.tPat)}</td><td class="num">${c.mPat!=null?(c.exo?'−'+fE(-c.mPat):fE(c.mPat)):''}</td></tr>`});
+  const body=`<div class="full kpis" style="margin:0">${kp(fE(v.brut),'brut')}${kp(fE(v.cotSal),'cotis. salariales')}${kp(fE(v.cotPat),'cotis. patronales')}${kp(fE(v.net),'net payé')}${kp(fE(v.cout),'coût total employeur')}</div>
+   ${b.erreurs?.length?`<p class="full banner lock" style="margin:0"><b>Lecture à vérifier :</b> ${b.erreurs.map(esc).join(' ; ')}</p>`:''}
+   <p class="full mut" style="margin:0;font-size:13px">Matricule ${esc(b.matricule||'–')} · ${esc(b.emploi||'')}${b.qualif?' · '+esc(b.qualif):''}${b.entree?' · entré(e) le '+esc(b.entree):''} · période du ${esc(b.debut)} au ${esc(b.fin)}${b.paiement?' · payé le '+esc(b.paiement):''}${b.fichier?' · fichier '+esc(b.fichier):''}</p>
+   <label class="full">Agent correspondant dans l'application<select name="agent"><option value="">— Non reconnu —</option>${ags.map(a=>`<option${norm(a)===norm(b.agent||'')?' selected':''}>${esc(a)}</option>`).join('')}</select></label>
+   <div class="sec">Répartition par groupe de chantier</div>
+   ${tbl(['Groupe','Heures du mois','Part','Coût total'],parts.map(p=>`<tr><td>${esc(p.g)}</td><td class="num">${fH(p.h)}</td><td class="num">${pct(p.p)}</td><td class="num">${fE(r2(v.cout*p.p))}</td></tr>`))}
+   <div class="sec">Éléments de salaire <span class="mut" style="font:500 13px Inter">${fH(b.hPay)} h payées${b.hSupp?' · '+fH(b.hSupp)+' h supp.':''}</span></div>
+   ${tbl(['Libellé','Base','Taux','Montant'],[...(b.gains||[]).map(g=>`<tr><td>${esc(g.lib)}</td><td class="num">${g.base!=null?fH(g.base):''}</td><td class="num">${g.taux!=null?g.taux.toLocaleString('fr-FR',{maximumFractionDigits:4})+' €':''}</td><td class="num">${fE(g.montant)}</td></tr>`),`<tr><td><b>Total brut</b></td><td></td><td></td><td class="num"><b>${fE(b.brut)}</b></td></tr>`])}
+   <div class="sec">Cotisations <span class="mut" style="font:500 13px Inter">taux patronal global ${pct(v.cotPat/v.brut)} · allègements ${fE(b.allegements)}</span></div>
+   ${tbl(['Cotisation','Base','Taux salarial','Montant salarial','Taux patronal','Montant patronal'],[...cRows,`<tr><td><b>Total des cotisations</b></td><td></td><td></td><td class="num"><b>${fE(b.cotSal)}</b></td><td></td><td class="num"><b>${fE(b.cotPat)}</b></td></tr>`])}
+   <div class="sec">Du brut au net</div>
+   ${tbl(['Élément','Montant'],[['Net social',b.netSocial],...(b.autres||[]).map(a=>[a.lib,a.montant]),['Net à payer avant impôt',b.netAvantImpot],['Net imposable',b.netImposable],[`Impôt prélevé à la source${b.pasTaux!=null?' ('+tx(b.pasTaux)+')':''}`,b.pas?-b.pas:0],['<b>Net payé</b>',b.net],["Total versé par l'employeur (bulletin)",b.coutEmployeur]].map(([l,m])=>`<tr><td>${l.startsWith('<b>')?l:esc(l)}</td><td class="num">${l.startsWith('<b>')?'<b>'+fE(m)+'</b>':fE(m)}</td></tr>`))}`;
+  openDlg(`${b.civilite?b.civilite+' ':''}${b.nom}`,body,{path:'bulletins/'+b.id,onDel:()=>db.doc('bulletins/'+b.id).delete(),
+    onSave:async x=>{await db.doc('bulletins/'+b.id).update({agent:x.agent});if(b.matricule&&x.agent){const r=db.doc('config/matricules');const d=await r.get();const map=d.exists?d.data().map||{}:{};map[b.matricule]=x.agent;await r.set({map})}toast('Enregistré')}});
+  $('#dlg').classList.add('wide');
+}
+async function importBulletins(files){
+  files=[...files].filter(f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf');if(!files.length){toast('Choisissez des fichiers PDF');return}
+  toast('Lecture de '+files.length+' fiche(s)…');
+  try{await loadPdfjs()}catch(e){toast("Impossible de charger le lecteur PDF : vérifiez la connexion internet");return}
+  const md=await db.doc('config/matricules').get();const map=md.exists?md.data().map||{}:{};
+  const ok=[],ko=[],autres={},remp=[];
+  for(const f of files){
+    try{const B=parseBulletinSage(await pdfPages(f));
+      if(!B.nom||!B.mois||B.brut==null){ko.push(f.name+' : '+(B.erreurs.join(', ')||'format non reconnu'));continue}
+      const key=(B.matricule||nameToks(B.nom).join('-')).replace(/[^\w-]/g,'');const id=B.mois+'_'+key;
+      const ag=matchAgent(B.nom,B.matricule,map);
+      if(S.bul.some(x=>x.id===id)&&B.mois===S.M)remp.push(B.nom);
+      const{cumuls,...data}=B;
+      await db.doc('bulletins/'+id).set({...data,agent:ag,fichier:f.name,importe:new Date().toISOString()});
+      ok.push(B);if(B.mois!==S.M)autres[B.mois]=(autres[B.mois]||0)+1;
+    }catch(e){console.error(e);ko.push(f.name+' : '+(e?.message||e))}}
+  const unk=ok.filter(b=>b.mois===S.M&&!matchAgent(b.nom,b.matricule,map)).length;
+  const lines=[`<p><b>${ok.length} fiche(s) importée(s)</b>${remp.length?` dont ${remp.length} remplacée(s) (déjà importée(s) ce mois)`:''}.</p>`,
+    Object.keys(autres).length?`<p class="banner lock">Attention : ${Object.entries(autres).map(([m,n])=>`${n} fiche(s) de ${esc(mLabel(m))}`).join(', ')} — elles sont rangées dans leur propre mois.</p>`:'',
+    unk?`<p>${unk} salarié(s) n'ont pas été reconnus automatiquement : ouvrez leur fiche dans la liste pour choisir l'agent correspondant.</p>`:'',
+    ok.some(b=>b.erreurs.length)?`<p class="banner lock">Fiche(s) à vérifier : ${ok.filter(b=>b.erreurs.length).map(b=>esc(b.nom)+' ('+b.erreurs.map(esc).join(' ; ')+')').join('<br>')}</p>`:'',
+    ko.length?`<p class="banner lock"><b>${ko.length} fichier(s) non lu(s) :</b><br>${ko.map(esc).join('<br>')}</p>`:''].join('');
+  openDlg('Import des fiches de paie',`<div class="full">${lines}</div>`,{ro:true});
+}
+async function exportMasse(){
+  if(typeof XLSX==='undefined'){toast("Module Excel indisponible");return}
+  const{G,T,rows}=masseData();const wb=XLSX.utils.book_new();const add=(n,a)=>{const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map((_,i)=>({wch:i?16:34}));XLSX.utils.book_append_sheet(wb,ws,n)};
+  add('Par groupe',[['Groupe de chantier','Salariés','Heures payées','Brut','Cotisations salariales','Cotisations patronales','Net payé','Indemnités non soumises','Coût total employeur','Part du coût','Coût par heure'],
+    ...G.map(x=>[x.g,x.n,r2(x.hPay),r2(x.brut),r2(x.cotSal),r2(x.cotPat),r2(x.net),r2(x.indem),r2(x.cout),T.cout?r2(x.cout/T.cout*100)/100:0,x.hPay?r2(x.cout/x.hPay):'']),
+    ['Total',S.bul.length,r2(T.hPay),r2(T.brut),r2(T.cotSal),r2(T.cotPat),r2(T.net),r2(T.indem),r2(T.cout),1,T.hPay?r2(T.cout/T.hPay):'']]);
+  add('Par salarié',[['Salarié','Agent dans l\'appli','Matricule','Emploi','Groupes (part)','Heures payées','Brut','Cotisations salariales','Cotisations patronales','Allègements','Net payé','Indemnités non soumises','Coût total employeur','Taux charges patronales'],
+    ...rows.map(({b,v,parts})=>[b.nom,b.agent||'',b.matricule,b.emploi,parts.map(p=>p.g+' '+Math.round(p.p*1000)/10+'%').join(' ; '),v.hPay,v.brut,v.cotSal,v.cotPat,v.allegements,v.net,v.indem,v.cout,v.brut?r2(v.cotPat/v.brut*10000)/10000:''])]);
+  add('Répartition',[['Salarié','Groupe de chantier','Heures du mois','Part','Brut','Cotisations salariales','Cotisations patronales','Net payé','Coût total employeur'],
+    ...rows.flatMap(({b,v,parts})=>parts.map(p=>[b.nom,p.g,r2(p.h),Math.round(p.p*10000)/10000,r2(v.brut*p.p),r2(v.cotSal*p.p),r2(v.cotPat*p.p),r2(v.net*p.p),r2(v.cout*p.p)]))]);
+  add('Cotisations et taux',[['Rubrique','Cotisation','Base totale','Taux salarial','Montant salarial','Taux patronal','Montant patronal','Bulletins'],
+    ...tauxData(S.bul).map(x=>[x.cat||'',x.lib,r2(x.base),[...x.tS].join(' / '),r2(x.mSal),[...x.tP].join(' / '),r2(x.mPat),x.n])]);
+  add('Détail des bulletins',[['Salarié','Matricule','Type','Rubrique','Libellé','Base','Taux salarial','Montant salarial','Taux patronal','Montant patronal'],
+    ...S.bul.flatMap(b=>[...(b.gains||[]).map(g=>[b.nom,b.matricule,'Salaire','',g.lib,g.base,g.taux,g.montant,'','']),...(b.cotis||[]).map(c=>[b.nom,b.matricule,'Cotisation',c.cat||'',c.lib,c.base,c.tSal,c.mSal,c.tPat,c.mPat]),...(b.autres||[]).map(a=>[b.nom,b.matricule,'Autre','',a.lib,a.base,a.taux,a.montant,'',''])])]);
+  const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+  try{await downloads.save({filename:'Masse salariale MADY PROCLEAN '+mLabel(S.M)+'.xlsx',data:new Uint8Array(out)});toast('Fichier Excel enregistré')}catch(e){if(e?.code!=='declined')toast("Export impossible : "+(e?.message||e?.code))}
+}
+
 // ---------- données
+let unB=null;
 function subMonth(){
   unF?.();unI?.();S.fixes=[];S.int=[];render();
   if(!S.M)return;const M=S.M;
   unF=db.collection('fixes').where('mois','==',M).onSnapshot(s=>{if(S.M!==M)return;S.fixes=s.docs.map(d=>({id:d.id,...d.data()}));render()},err);
   unI=db.collection('interventions').where('mois','==',M).onSnapshot(s=>{if(S.M!==M)return;S.int=s.docs.map(d=>({id:d.id,...d.data()}));render()},err);
+  unB?.();S.bul=[];unB=db.collection('bulletins').where('mois','==',M).onSnapshot(s=>{if(S.M!==M)return;S.bul=s.docs.map(d=>({id:d.id,...d.data()}));render()},err);
   unT?.();S.tr={};unT=db.collection('transferts').where('mois','==',M).onSnapshot(s=>{if(S.M!==M)return;S.tr={};s.docs.forEach(d=>{const x=d.data();S.tr[norm(x.agent)]={id:d.id,...x}});render()},err);
 }
 let autoDone=false;
