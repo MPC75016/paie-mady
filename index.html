@@ -297,7 +297,7 @@ function vFixes(){
     .sort((a,b)=>(a.groupe||'').localeCompare(b.groupe||'')||(a.site||'').localeCompare(b.site||'')||(a.agent||'').localeCompare(b.agent||''));
   let g=null,html='';
   for(const f of rows){
-    html+=`<tr class="click${isTr(f.agent)?' trl':''}" data-e="fix" data-id="${esc(f.id)}"><td><b>${esc(f.agent)}</b>${isTr(f.agent)?' <span class="chip ok" title="Transféré pour paie">Transféré · verrouillé</span>':''}</td><td>${esc(f.contrat)}</td><td>${esc(f.groupe)}</td><td>${esc(f.site)}</td><td>${esc(f.horaires)}</td><td>${esc(f.repos)}</td><td class="num">${fH(num(f.hJour))}</td><td class="num">${fH(num(f.hSem))}</td><td class="num">${fH(num(f.hMois))}</td><td class="num">${fE(num(f.forfait))}</td><td style="min-width:220px">${fixInfos(f)}</td><td><button type="button" class="pt${f.pointage?' on':''}" data-pt="${esc(f.id)}" ${locked()||isTr(f.agent)?'disabled':''} aria-label="Pointage validé">${f.pointage?'Oui':'—'}</button></td></tr>`;
+    html+=`<tr class="click${isTr(f.agent)?' trl':''}" data-e="fix" data-id="${esc(f.id)}"><td><b>${esc(f.agent)}</b>${isTr(f.agent)?' <span class="chip ok" title="Transféré pour paie">Transféré · verrouillé</span>':''}</td><td>${esc(f.contrat)}${fixDecl(f)?'<br><span class="chip ok" title="Ligne déclarée : heures sur la fiche de paie">Déclaré</span>':''}</td><td>${esc(f.groupe)}</td><td>${esc(f.site)}</td><td>${esc(f.horaires)}</td><td>${esc(f.repos)}</td><td class="num">${fH(num(f.hJour))}</td><td class="num">${fH(num(f.hSem))}</td><td class="num">${fH(num(f.hMois))}</td><td class="num">${fE(num(f.forfait))}</td><td style="min-width:220px">${fixInfos(f)}</td><td><button type="button" class="pt${f.pointage?' on':''}" data-pt="${esc(f.id)}" ${locked()||isTr(f.agent)?'disabled':''} aria-label="Pointage validé">${f.pointage?'Oui':'—'}</button></td></tr>`;
   }
   const ok=S.fixes.filter(f=>f.pointage).length;
   return `<div class="tools"><h2>Sites fixes · ${esc(mLabel(S.M))}</h2>${search()}<button class="btn" data-a="import" ${locked()?'disabled':''}>Importer Excel</button>${prevMonth()?`<button class="btn" data-a="syncPrev" ${locked()?'disabled':''} title="Reprendre les informations du mois précédent">↻ Reprendre ${esc(mLabel(prevMonth()))}</button>`:''}<button class="btn pri" data-a="addFix" ${locked()?'disabled':''}>+ Ajouter un agent sur site</button></div>
@@ -502,7 +502,7 @@ async function ensureAgent(nom,contrat){if(!nom)return;const a=agent(nom);if(!a)
 async function ensureSite(nom,groupe){if(!nom)return;const s=site(nom);if(!s){await db.collection('sites').add({nom,groupe:groupe||''})}else if(groupe&&s.groupe!==groupe){await db.doc('sites/'+s.id).update({groupe})}}
 
 const laterMonths=()=>S.moisList.filter(m=>m.id>S.M&&m.statut!=='cloture').map(m=>m.id).sort();
-const CARRY=['agent','contrat','groupe','site','horaires','repos','hJour','hSem','hMois','forfait'];
+const CARRY=['agent','contrat','groupe','site','horaires','repos','hJour','hSem','hMois','forfait','declare'];
 async function propagate(ligne,doc,del){let n=0;
   for(const m of laterMonths()){const s=await db.collection('fixes').where('mois','==',m).where('ligne','==',ligne).get();
     if(del){for(const d of s.docs){await db.doc('fixes/'+d.id).delete();n++}continue}
@@ -520,6 +520,7 @@ function fixForm(f={}){
    ${F('horaires','Jours et horaires de travail','text',f.horaires,'placeholder="Lun-Ven 6h-9h"')}${F('repos','Jours de repos','text',f.repos)}
    <div class="full" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${F('hJour','Heures par jour','number',f.hJour,'step="0.25" min="0"')}${F('hSem','Heures par semaine','number',f.hSem,'step="0.01" min="0"')}${F('hMois','Total heures mensuelles','number',f.hMois,'step="0.01" min="0"')}</div>
    ${F('forfait','Forfait (€)','number',f.forfait,'step="0.01" min="0"')}<label class="check" style="align-self:end"><input type="checkbox" name="pointage"${f.pointage?' checked':''}> Pointage validé</label>
+   <label class="check full"><input type="checkbox" name="declare"${(f.id?fixDecl(f):isDecl(f.contrat))?' checked':''}> Ligne déclarée (heures sur la fiche de paie). Décochée : comptée en coût global seul (heures × taux horaire, sans charges) dans la masse salariale.</label>
    <label class="full">Information complémentaire (heures sup, remarque…)<textarea name="info">${esc(f.info)}</textarea></label>
    ${propBox}<p class="full mut" style="margin:0;font-size:13px">Chaque ligne est reprise automatiquement les mois suivants. Les heures par jour servent à calculer automatiquement les heures d'absence. Les heures mensuelles se calculent depuis les heures par semaine (× 52 ÷ 12) ; vous pouvez les corriger. Les absences s'ajoutent toutes seules depuis l'onglet Absences.</p>`,
   {path:f.id&&'fixes/'+f.id,ro,onDel:f.id&&(async()=>{const pr=$('#dform [name=prop]')?.checked;await db.doc('fixes/'+f.id).delete();if(pr){const n=await propagate(f.ligne||f.id,null,true);if(n)toast('Supprimé ici et sur '+n+' mois suivant(s)')}}),
@@ -928,13 +929,22 @@ function matchAgent(nom,mat,map){
   return c.length===1?c[0]:'';
 }
 // heures de chaque agent par groupe de chantier ce mois-ci (pour répartir le coût au prorata)
-function groupHours(){const H={},F={};const add=(o,a,g,v)=>{if(!a||!v)return;const k=norm(a);(o[k]??={})[g||'Sans groupe']=((o[k]??{})[g||'Sans groupe']||0)+v};
-  S.fixes.forEach(f=>{add(H,f.agent,f.groupe||gOf(f.site),num(f.hMois));add(F,f.agent,f.groupe||gOf(f.site),num(f.forfait))});
-  absOfMonth().forEach(a=>{add(H,a.agent,gOf(a.site),-absDedIn(a,S.M));add(F,a.agent,gOf(a.site),-absDedEIn(a,S.M))});
-  S.int.forEach(i=>{const c=intCalc(i);add(H,i.agent,gOf(i.site),c.heures);add(F,i.agent,gOf(i.site),c.forfait)});
-  return{H,F}}
-function partsOf(b,gh){const k=norm(b.agent||'');const pick=o=>{const m=o[k];if(!m)return null;const e=Object.entries(m).filter(([,v])=>v>0);const t=e.reduce((s,[,v])=>s+v,0);return t>0?e.map(([g,v])=>({g,h:o===gh.H?v:0,p:v/t})):null};
-  return(b.agent&&(pick(gh.H)||pick(gh.F)))||[{g:'Non réparti',h:0,p:1}]}
+// ligne déclarée (couverte par la fiche de paie) ?
+//  case « Déclaré » cochée sur la ligne de site fixe → oui ; décochée → non ;
+//  sans choix : oui si le contrat de l'agent est « Déclaré… », ou si l'agent a une fiche importée et aucune ligne cochée.
+const contratOf=n=>agent(n)?.contrat||S.fixes.find(f=>norm(f.agent)===norm(n)&&f.contrat)?.contrat||'';
+function declCtx(){const bul=new Set(S.bul.filter(b=>b.agent).map(b=>norm(b.agent)));const expl=new Set(S.fixes.filter(f=>f.declare===true).map(f=>norm(f.agent)));
+  const agentDecl=n=>isDecl(contratOf(n))||(bul.has(norm(n))&&!expl.has(norm(n)));return{bul,expl,agentDecl}}
+function fixDecl(f,ctx=declCtx()){if(f.declare===true)return true;if(f.declare===false)return false;return ctx.agentDecl(f.agent)}
+function lineSplit(){const ctx=declCtx(),A={};
+  const add=(a,d,g,h,f)=>{if(!a||(!h&&!f))return;const x=A[norm(a)]??={agent:a,D:{},N:{}};const y=(d?x.D:x.N)[g||'Sans groupe']??={h:0,f:0};y.h+=h;y.f+=f};
+  S.fixes.forEach(f=>{const fo=num(f.forfait);add(f.agent,fixDecl(f,ctx),f.groupe||gOf(f.site),fo>0?0:num(f.hMois),fo)});
+  absOfMonth().forEach(a=>{const fx=S.fixes.find(f=>norm(f.agent)===norm(a.agent)&&norm(f.site)===norm(a.site));add(a.agent,fx?fixDecl(fx,ctx):ctx.agentDecl(a.agent),gOf(a.site),-absDedIn(a,S.M),-absDedEIn(a,S.M))});
+  S.int.forEach(i=>{const c=intCalc(i);add(i.agent,ctx.agentDecl(i.agent),gOf(i.site),c.forfait>0?0:c.heures,c.forfait)});
+  return A}
+// répartition d'une fiche de paie entre les groupes : au prorata des heures des lignes déclarées
+function partsOf(b,SP){const x=SP[norm(b.agent||'')];const pick=k=>{if(!x)return null;const e=Object.entries(x.D).map(([g,y])=>[g,y[k]]).filter(([,v])=>v>0);const t=e.reduce((a,[,v])=>a+v,0);return t>0?e.map(([g,v])=>({g,h:k==='h'?v:0,p:v/t})):null};
+  return(b.agent&&(pick('h')||pick('f')))||[{g:'Non réparti',h:0,p:1}]}
 const bIndem=b=>r2((b.autres||[]).reduce((s,x)=>s+(x.montant>0?x.montant:0),0));
 const bCout=b=>r2((b.coutEmployeur??((b.brut||0)+(b.cotPat||0)))+bIndem(b));
 const pct=v=>isFinite(v)&&v?(v*100).toLocaleString('fr-FR',{maximumFractionDigits:1})+' %':'–';
@@ -944,26 +954,14 @@ const mVals=b=>({brut:b.brut||0,cotSal:b.cotSal||0,cotPat:b.cotPat||0,allegement
 // déclarés = « Déclaré », « Déclaré Hors IDF » (ou fiche de paie importée) ; tous les autres = auto-entrepreneurs non déclarés
 const isDecl=c=>/^d[ée]clar[ée]/i.test(String(c||'').trim());
 // lignes de l'appli du mois, par agent et par groupe : heures (lignes sans forfait) et forfaits en euros
-function lineAgg(){const A={};const add=(a,g,h,f)=>{if(!a||(!h&&!f))return;const x=A[norm(a)]??={agent:a,G:{}};const y=x.G[g||'Sans groupe']??={h:0,f:0};y.h+=h;y.f+=f};
-  S.fixes.forEach(f=>{const fo=num(f.forfait);add(f.agent,f.groupe||gOf(f.site),fo>0?0:num(f.hMois),fo)});
-  absOfMonth().forEach(a=>add(a.agent,gOf(a.site),-absDedIn(a,S.M),-absDedEIn(a,S.M)));
-  S.int.forEach(i=>{const c=intCalc(i);add(i.agent,gOf(i.site),c.forfait>0?0:c.heures,c.forfait)});
-  return A}
-const sumG=(x,k)=>Object.values(x?.G||{}).reduce((s,y)=>s+y[k],0);
-function masseData(){const gh=groupHours(),LA=lineAgg();const G={},T={...Object.fromEntries(MK.map(k=>[k,0])),fApp:0,aeH:0,aeHsans:0,aeF:0,aeM:0,aeN:0};const rows=[],ae=[];
-  const gx=g=>G[g]??={g,n:0,...Object.fromEntries(MK.map(k=>[k,0])),fApp:0,aeN:0,aeH:0,aeM:0};
-  const withBul=new Set(S.bul.filter(b=>b.agent).map(b=>norm(b.agent)));
-  // déclarés : fiches de paie importées
-  S.bul.forEach(b=>{const v=mVals(b);v.fApp=r2(sumG(LA[norm(b.agent||'')],'f'));MK.forEach(k=>T[k]+=v[k]);const parts=partsOf(b,gh);rows.push({b,v,parts});
-    parts.forEach(({g,p})=>{const x=gx(g);x.n++;MK.forEach(k=>x[k]+=v[k]*p)})});
-  // agents de l'appli : forfaits des déclarés (colonne à part) et coût des auto-entrepreneurs
-  recapAll().forEach(r=>{const k=norm(r.agent),la=LA[k];if(!la)return;
-    if(isDecl(r.contrat)||withBul.has(k)){Object.entries(la.G).forEach(([g,y])=>{if(y.f){gx(g).fApp+=y.f;T.fApp+=y.f}});return}
-    const tx=num(agent(r.agent)?.tauxH);const e={agent:r.agent,contrat:r.contrat||'(vide)',tx,h:0,f:0,m:0,G:la.G};
-    Object.entries(la.G).forEach(([g,y])=>{const m=y.f+(tx?y.h*tx:0);const x=gx(g);x.aeN++;x.aeH+=y.h;x.aeM+=m;e.h+=y.h;e.f+=y.f;e.m+=m});
-    if(!e.h&&!e.f)return;ae.push(e);T.aeN++;T.aeH+=e.h;T.aeF+=e.f;T.aeM+=e.m;if(!tx&&e.h>0)T.aeHsans+=e.h});
-  Object.values(G).forEach(x=>x.tot=x.cout+x.aeM);T.tot=T.cout+T.aeM;
-  return{G:Object.values(G).sort((a,b)=>a.g==='Non réparti'?1:b.g==='Non réparti'?-1:b.tot-a.tot),T,rows,ae:ae.sort((a,b)=>a.agent.localeCompare(b.agent))}}
+const sumD=(o,k)=>Object.values(o||{}).reduce((a,y)=>a+y[k],0);
+function masseData(){const SP=lineSplit();const T={...Object.fromEntries(MK.map(k=>[k,0])),fApp:0,aeH:0,aeHsans:0,aeF:0,aeM:0,aeN:0};const rows=[],ae=[];
+  const bulA=new Set(S.bul.filter(b=>b.agent).map(b=>norm(b.agent)));
+  S.bul.forEach(b=>{const v=mVals(b);v.fApp=r2(sumD(SP[norm(b.agent||'')]?.D,'f'));v.total=r2(v.cout+v.fApp);MK.forEach(k=>T[k]+=v[k]);T.fApp+=v.fApp;rows.push({b,v,parts:partsOf(b,SP)})});
+  Object.values(SP).forEach(x=>{const ng=Object.entries(x.N).filter(([,y])=>y.h||y.f);if(!ng.length)return;const tx=num(agent(x.agent)?.tauxH);
+    const e={agent:x.agent,contrat:contratOf(x.agent)||'(vide)',tx,h:0,f:0,m:0,G:Object.fromEntries(ng),partiel:Object.keys(x.D).length>0||bulA.has(norm(x.agent))};
+    ng.forEach(([,y])=>{e.h+=y.h;e.f+=y.f;e.m+=y.f+(tx?y.h*tx:0)});ae.push(e);T.aeN++;T.aeH+=e.h;T.aeF+=e.f;T.aeM+=e.m;if(!tx&&e.h>0)T.aeHsans+=e.h});
+  return{T,rows,ae:ae.sort((a,b)=>a.agent.localeCompare(b.agent))}}
 function tauxData(list){const R={};list.forEach(b=>(b.cotis||[]).forEach(c=>{const k=(c.cat?c.cat+' · ':'')+c.lib;const x=R[k]??={k,cat:c.cat,lib:c.lib,base:0,mSal:0,mPat:0,tS:new Set(),tP:new Set(),n:0,exo:!!c.exo};
   x.n++;x.base+=c.base||0;x.mSal+=c.mSal||0;x.mPat+=c.mPat||0;if(c.tSal!=null)x.tS.add(c.tSal);if(c.tPat!=null)x.tP.add(c.tPat)}));return Object.values(R)}
 const tRange=s=>{const a=[...s].sort((x,y)=>x-y);return!a.length?'–':a.length===1?tx(a[0]):tx(a[0])+' à '+tx(a[a.length-1])};
@@ -971,25 +969,22 @@ const tRange=s=>{const a=[...s].sort((x,y)=>x-y);return!a.length?'–':a.length=
 document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset?.taux)return;const nom=t.dataset.taux;const v=num(t.value);
   try{const a=agent(nom);if(a)await db.doc('agents/'+a.id).update({tauxH:v||null});else await db.collection('agents').add({nom,contrat:'',tauxH:v||null});toast('Taux horaire enregistré pour '+nom)}catch(er){toast('Erreur : '+er.message)}});
 function vMasseDetail(){
-  const{G,T,rows,ae}=masseData();const kp=(v,l,t)=>`<div class="kpi"${t?` title="${esc(t)}"`:''}><b>${v}</b><span>${l}</span></div>`;
+  const{T,rows,ae}=masseData();const kp=(v,l,t)=>`<div class="kpi"${t?` title="${esc(t)}"`:''}><b>${v}</b><span>${l}</span></div>`;
   const got=new Set(S.bul.map(b=>norm(b.agent||'')));const sans=recapAll().filter(r=>isDecl(r.contrat)&&!got.has(norm(r.agent))).map(r=>r.agent);
   const inc=S.bul.filter(b=>!b.agent);const errs=S.bul.filter(b=>b.erreurs?.length);const noTx=ae.filter(e=>!e.tx&&e.h>0);
   if(!S.bul.length&&!ae.length)return `<div class="empty"><strong>Rien à afficher pour ${esc(mLabel(S.M))}</strong>Importez les fiches de paie des salariés déclarés (un PDF par salarié, plusieurs à la fois si vous voulez) : l'application lit le brut, les cotisations, les taux, le net et le coût employeur.<br>Les auto-entrepreneurs apparaissent automatiquement dès que leurs heures ou forfaits sont saisis dans les autres onglets.<br><span class="mut" style="font-size:13px">Les PDF restent sur votre ordinateur : seuls les montants sont enregistrés.</span></div>`;
   const bl=b=>`<button type="button" class="lnk" data-bul="${esc(b.id)}">${esc(b.nom)}</button>`;
   const alerts=[inc.length?`<b>${inc.length} fiche(s) sans agent reconnu</b> : ${inc.map(bl).join(', ')}. Cliquez pour choisir l'agent ; en attendant, leur coût est « Non réparti ».`:'',
     errs.length?`<b>${errs.length} fiche(s) à vérifier</b> (lecture incomplète) : ${errs.map(bl).join(', ')}.`:'',
-    noTx.length?`<b>${noTx.length} auto-entrepreneur(s) sans taux horaire</b> : leurs ${fH(T.aeHsans)} h ne sont pas comptées. Saisissez le taux dans le tableau « Non déclarés » plus bas.`:'',
+    noTx.length?`<b>${noTx.length} auto-entrepreneur(s) sans taux horaire</b> : leurs ${fH(T.aeHsans)} h ne sont pas comptées. Saisissez le taux dans le tableau « Non déclaré · coût global seul » plus bas.`:'',
     sans.length?`<b>${sans.length} agent(s) déclaré(s) sans fiche importée</b> : ${sans.map(esc).join(', ')}.`:''].filter(Boolean);
-  const kpis=`<div class="kpis">${kp(fE(r2(T.tot)),'masse totale','Coût employeur des fiches de paie + montant des auto-entrepreneurs (hors forfaits appli des déclarés)')}${kp(fE(r2(T.cout)),'déclarés · coût employeur','Brut + cotisations patronales + indemnités non soumises (transport…)')}${kp(fE(r2(T.aeM)),'non déclarés · auto-entrepreneurs',`${T.aeN} agent(s) · forfaits + heures × taux`)}${kp(fE(r2(T.fApp)),'forfaits appli des déclarés','Non inclus dans la masse totale : à comparer avec les fiches de paie')}${kp(fE(r2(T.brut)),'salaire brut (fiches)')}${kp(fE(r2(T.cotPat)),'cotisations patronales','Après allègements')}${kp(fE(r2(T.cotSal)),'cotisations salariales')}${kp(fE(r2(T.net)),'net payé (fiches)')}${kp(pct(T.cotPat/T.brut),'taux de charges patronales','Cotisations patronales ÷ brut, après allègements')}${kp(T.hPay?fE(r2(T.cout/T.hPay)):'–','coût par heure payée (fiches)')}</div>`;
-  const gRows=G.map(x=>`<tr class="click" data-mg="${esc(x.g)}" title="Filtrer les listes sur ce groupe"><td><b>${esc(x.g)}</b></td><td class="num">${x.n||'–'}</td><td class="num">${fH(x.hPay)}</td><td class="num">${fE(r2(x.brut))}</td><td class="num">${fE(r2(x.cotPat))}</td><td class="num">${fE(r2(x.cout))}</td><td class="num mut">${fE(r2(x.fApp))}</td><td class="num">${x.aeN||'–'}</td><td class="num">${fH(x.aeH)}</td><td class="num">${fE(r2(x.aeM))}</td><td class="num"><b>${fE(r2(x.tot))}</b></td><td class="num">${pct(x.tot/T.tot)}</td></tr>`).join('');
-  const gTab=`<div class="scroll"><table><thead><tr><th>Groupe de chantier</th><th class="num">Déclarés</th><th class="num">Heures payées (fiches)</th><th class="num">Brut</th><th class="num">Cotis. patronales</th><th class="num">Coût employeur (fiches)</th><th class="num">Forfaits appli déclarés</th><th class="num">Auto-entrepreneurs</th><th class="num">Heures AE</th><th class="num">Montant AE</th><th class="num">Masse totale</th><th class="num">Part</th></tr></thead><tbody>${gRows}</tbody><tfoot><tr><td>Total</td><td class="num">${S.bul.length||'–'}</td><td class="num">${fH(T.hPay)}</td><td class="num">${fE(r2(T.brut))}</td><td class="num">${fE(r2(T.cotPat))}</td><td class="num">${fE(r2(T.cout))}</td><td class="num">${fE(r2(T.fApp))}</td><td class="num">${T.aeN||'–'}</td><td class="num">${fH(T.aeH)}</td><td class="num">${fE(r2(T.aeM))}</td><td class="num">${fE(r2(T.tot))}</td><td class="num">100 %</td></tr></tfoot></table></div>`;
-  const allG=uniq(G.map(x=>x.g));const inG=gs=>!S.mG.length||gs.some(g=>S.mG.includes(g));
+  const allG=uniq([...rows.flatMap(r=>r.parts.map(p=>p.g)),...ae.flatMap(e=>Object.keys(e.G))]);const inG=gs=>!S.mG.length||gs.some(g=>S.mG.includes(g));
   const fr=rows.filter(r=>inG(r.parts.map(p=>p.g))&&match(r.b.nom,r.b.agent,r.b.matricule,...r.parts.map(p=>p.g))).sort((a,b)=>(a.b.nom||'').localeCompare(b.b.nom||''));
   const filt=`<div class="filters">${ms('mG','Groupe de chantier',allG)}${search()}${S.mG.length||S.q?'<button class="btn ghost" data-a="resetM">Effacer les filtres</button>':''}</div>`;
-  const sRows=fr.map(({b,v,parts})=>`<tr class="click" data-e="bul" data-id="${esc(b.id)}" title="Voir le détail du bulletin"><td><b>${esc(b.nom)}</b>${b.agent&&nameToks(b.agent).join(' ')!==nameToks(b.nom).join(' ')?`<br><span class="mut" style="font-size:12px">= ${esc(b.agent)}</span>`:''}${!b.agent?'<br><span class="chip abs">Agent à choisir</span>':''}${b.erreurs?.length?'<br><span class="chip abs">À vérifier</span>':''}</td><td>${esc(b.matricule)}</td><td>${esc(b.emploi)}</td><td>${parts.map(p=>`<span class="chip">${esc(p.g)}${parts.length>1?' · '+pct(p.p):''}</span>`).join('')}</td><td class="num">${fH(v.hPay)}</td><td class="num">${fE(v.brut)}</td><td class="num">${fE(v.cotSal)}</td><td class="num">${fE(v.cotPat)}</td><td class="num">${fE(v.net)}</td><td class="num"><b>${fE(v.cout)}</b></td><td class="num mut">${fE(v.fApp)}</td><td class="num">${pct(v.cotPat/v.brut)}</td></tr>`).join('');
-  const sTab=S.bul.length?`<div class="scroll"><table><thead><tr><th>Salarié</th><th>Matricule</th><th>Emploi</th><th>Groupes</th><th class="num">Heures payées</th><th class="num">Brut</th><th class="num">Cotis. salariales</th><th class="num">Cotis. patronales</th><th class="num">Net payé</th><th class="num">Coût employeur (fiche)</th><th class="num">Forfaits appli</th><th class="num">Taux charges pat.</th></tr></thead><tbody>${sRows||'<tr><td colspan="12" class="mut">Aucun salarié ne correspond aux filtres.</td></tr>'}</tbody></table></div>`:`<p class="mut">Aucune fiche de paie importée pour ce mois : cliquez sur « Importer des fiches de paie (PDF) ».</p>`;
+  const sRows=fr.map(({b,v,parts})=>`<tr class="click" data-e="bul" data-id="${esc(b.id)}" title="Voir le détail du bulletin"><td><b>${esc(b.nom)}</b>${b.agent&&nameToks(b.agent).join(' ')!==nameToks(b.nom).join(' ')?`<br><span class="mut" style="font-size:12px">= ${esc(b.agent)}</span>`:''}${!b.agent?'<br><span class="chip abs">Agent à choisir</span>':''}${b.erreurs?.length?'<br><span class="chip abs">À vérifier</span>':''}</td><td>${esc(b.matricule)}</td><td>${esc(b.emploi)}</td><td>${parts.map(p=>`<span class="chip">${esc(p.g)}${parts.length>1?' · '+pct(p.p):''}</span>`).join('')}</td><td class="num">${fH(v.hPay)}</td><td class="num">${fE(v.brut)}</td><td class="num">${fE(v.cotSal)}</td><td class="num">${fE(v.cotPat)}</td><td class="num">${fE(v.net)}</td><td class="num">${fE(v.cout)}</td><td class="num">${fE(v.fApp)}</td><td class="num"><b>${fE(v.total)}</b></td><td class="num">${pct(v.cotPat/v.brut)}</td></tr>`).join('');
+  const sTab=S.bul.length?`<div class="scroll"><table><thead><tr><th>Salarié</th><th>Matricule</th><th>Emploi</th><th>Groupes</th><th class="num">Heures payées</th><th class="num">Brut</th><th class="num">Cotis. salariales</th><th class="num">Cotis. patronales</th><th class="num">Net payé</th><th class="num">Coût employeur (fiche)</th><th class="num">Forfaits appli</th><th class="num">Coût total</th><th class="num">Taux charges pat.</th></tr></thead><tbody>${sRows||'<tr><td colspan="13" class="mut">Aucun salarié ne correspond aux filtres.</td></tr>'}</tbody></table></div>`:`<p class="mut">Aucune fiche de paie importée pour ce mois : cliquez sur « Importer des fiches de paie (PDF) ».</p>`;
   const fae=ae.filter(e=>inG(Object.keys(e.G))&&match(e.agent,e.contrat,...Object.keys(e.G)));
-  const aRows=fae.map(e=>`<tr class="${!e.tx&&e.h>0?'aenotx':''}"><td><b>${esc(e.agent)}</b></td><td>${esc(e.contrat)}</td><td>${Object.keys(e.G).map(g=>`<span class="chip">${esc(g)}</span>`).join('')}</td><td class="num">${fH(e.h)}</td><td class="num"><input type="number" step="0.01" min="0" class="txin" data-taux="${esc(e.agent)}" value="${e.tx||''}" placeholder="€ / h" aria-label="Taux horaire de ${esc(e.agent)}"></td><td class="num">${e.tx&&e.h?fE(r2(e.h*e.tx)):e.h?'<span class="chip abs">taux à saisir</span>':'–'}</td><td class="num">${fE(r2(e.f))}</td><td class="num"><b>${fE(r2(e.m))}</b></td></tr>`).join('');
+  const aRows=fae.map(e=>`<tr class="${!e.tx&&e.h>0?'aenotx':''}"><td><b>${esc(e.agent)}</b>${e.partiel?'<br><span class="chip">en partie déclaré</span>':''}</td><td>${esc(e.contrat)}</td><td>${Object.keys(e.G).map(g=>`<span class="chip">${esc(g)}</span>`).join('')}</td><td class="num">${fH(e.h)}</td><td class="num"><input type="number" step="0.01" min="0" class="txin" data-taux="${esc(e.agent)}" value="${e.tx||''}" placeholder="€ / h" aria-label="Taux horaire de ${esc(e.agent)}"></td><td class="num">${e.tx&&e.h?fE(r2(e.h*e.tx)):e.h?'<span class="chip abs">taux à saisir</span>':'–'}</td><td class="num">${fE(r2(e.f))}</td><td class="num"><b>${fE(r2(e.m))}</b></td></tr>`).join('');
   const aTab=ae.length?`<div class="scroll"><table><thead><tr><th>Agent</th><th>Contrat</th><th>Groupes</th><th class="num">Heures du mois</th><th class="num">Taux horaire</th><th class="num">Montant des heures</th><th class="num">Forfaits</th><th class="num">Total</th></tr></thead><tbody>${aRows||'<tr><td colspan="8" class="mut">Aucun agent ne correspond aux filtres.</td></tr>'}</tbody><tfoot><tr><td>Total</td><td></td><td></td><td class="num">${fH(T.aeH)}</td><td></td><td class="num">${fE(r2(T.aeM-T.aeF))}</td><td class="num">${fE(r2(T.aeF))}</td><td class="num">${fE(r2(T.aeM))}</td></tr></tfoot></table></div>`:`<p class="mut">Aucun auto-entrepreneur avec des heures ou des forfaits ce mois-ci.</p>`;
   const td=tauxData(S.bul);let lastCat=null;
   const tRows=td.map(x=>{const g=x.cat&&x.cat!==lastCat?`<tr class="grp"><td colspan="7">${esc(x.cat)}</td></tr>`:'';lastCat=x.cat||null;
@@ -1001,7 +996,7 @@ function vMasseDetail(){
     +`<p class="mut" style="margin:0 0 6px;font-size:13px">Les totaux par groupe sont dans « Synthèse ». Ici : le détail de chaque personne. Cliquez sur une fiche pour voir le bulletin complet.</p>`
     +`<h3 class="msec">Déclarés · fiches de paie <span class="mut" style="font:500 14px Inter">${fr.length} / ${rows.length}</span></h3>${filt}${sTab}`
     +(est.length?`<h3 class="msec">Déclarés sans fiche · calcul par taux <span class="mut" style="font:500 14px Inter">${est.length}</span></h3><p class="mut" style="margin:-6px 0 10px;font-size:13px">Brut = heures × taux horaire ; charges = ${pct(cm.tauxSal)} salariales et ${pct(cm.tauxPat)} patronales (réglables dans « Synthèse ») ; forfaits ajoutés au net et au coût, sans charges. Importez la fiche de paie pour remplacer cette estimation par les montants réels.</p>${eTab}`:'')
-    +`<h3 class="msec">Non déclarés · auto-entrepreneurs <span class="mut" style="font:500 14px Inter">${fae.length} / ${ae.length}</span></h3><p class="mut" style="margin:-6px 0 10px;font-size:13px">Contrat vide, « Non déclaré » ou « Hors IDF ». Saisissez le taux horaire de chaque agent payé à l'heure : il est enregistré dans sa fiche agent et resservira les mois suivants.</p>${aTab}`
+    +`<h3 class="msec">Non déclaré · coût global seul <span class="mut" style="font:500 14px Inter">${fae.length} / ${ae.length}</span></h3><p class="mut" style="margin:-6px 0 10px;font-size:13px">Auto-entrepreneurs (contrat vide, « Non déclaré », « Hors IDF ») et heures des salariés en partie déclarés qui ne sont pas sur leur fiche (lignes non cochées « Déclaré » dans Sites fixes). Saisissez le taux horaire de chaque agent payé à l'heure : il est enregistré dans sa fiche agent et resservira les mois suivants.</p>${aTab}`
     +(S.bul.length?`<h3 class="msec">Détail des cotisations et des taux</h3><p class="mut" style="margin:-6px 0 10px;font-size:13px">Total du mois pour toutes les fiches importées. Quand le taux varie d'un salarié à l'autre, la fourchette est indiquée.</p>${tTab}`:'');
 }
 // ---------- masse salariale : synthèse et évolution (sur le modèle du fichier Excel « Masse salariale mensuelle »)
@@ -1013,13 +1008,16 @@ function vMasseDetail(){
 const MDEF={tauxSal:0.2329,tauxPat:0.1106};
 const mCfg=()=>({...MDEF,...(S.mCfg||{})});
 const SK=['h','brut','cotSal','net','cotPat','cout'];
-function masseLines(){const gh=groupHours(),LA=lineAgg(),c=mCfg();const L=[];
-  const withBul=new Set(S.bul.filter(b=>b.agent).map(b=>norm(b.agent)));
-  S.bul.forEach(b=>{const v=mVals(b);partsOf(b,gh).forEach(({g,p})=>L.push({agent:b.agent||b.nom,g,type:'Fiche de paie',h:v.hPay*p,brut:v.brut*p,cotSal:v.cotSal*p,net:v.net*p,cotPat:v.cotPat*p,cout:v.cout*p,pb:!b.agent?'Agent non reconnu':b.erreurs?.length?'Fiche à vérifier':g==='Non réparti'?'Sans heures dans l\'appli (non réparti)':'',bul:b.id}))});
-  recapAll().forEach(r=>{const k=norm(r.agent),la=LA[k];if(!la||withBul.has(k))return;const tx=num(agent(r.agent)?.tauxH);const dec=isDecl(r.contrat);
-    Object.entries(la.G).forEach(([g,y])=>{if(!y.h&&!y.f)return;const pb=y.h>0&&!tx?'Taux horaire manquant':g==='Sans groupe'?'Site sans groupe':'';
-      if(dec){const brut=y.h*tx,cs=brut*c.tauxSal,cp=brut*c.tauxPat;L.push({agent:r.agent,g,type:'Calcul par taux',h:y.h,brut,cotSal:cs,net:brut-cs+y.f,cotPat:cp,cout:brut+cp+y.f,pb:pb||(withBul.size?'Fiche de paie non importée':''),tx})}
-      else{const m=y.f+y.h*tx;L.push({agent:r.agent,g,type:'Coût global seul',h:y.h,brut:0,cotSal:0,net:m,cotPat:0,cout:m,pb,tx})}})});
+function masseLines(){const SP=lineSplit(),ctx=declCtx(),c=mCfg();const L=[];
+  S.bul.forEach(b=>{const v=mVals(b);const x=SP[norm(b.agent||'')];
+    const hApp=x?sumD(x.D,'h')+sumD(x.N,'h'):0;const flag=b.agent&&!ctx.expl.has(norm(b.agent))&&!isDecl(contratOf(b.agent))&&hApp>(v.hPay||0)+0.5?'Cochez les lignes déclarées dans Sites fixes':'';
+    partsOf(b,SP).forEach(({g,p})=>L.push({agent:b.agent||b.nom,g,type:'Fiche de paie',h:v.hPay*p,brut:v.brut*p,cotSal:v.cotSal*p,net:v.net*p,cotPat:v.cotPat*p,cout:v.cout*p,pb:!b.agent?'Agent non reconnu':b.erreurs?.length?'Fiche à vérifier':g==='Non réparti'?'Aucune ligne déclarée dans l\'appli (non réparti)':flag,bul:b.id}));
+    if(x)Object.entries(x.D).forEach(([g,y])=>{if(y.f)L.push({agent:b.agent,g,type:'Forfait appli (déclaré)',h:0,brut:0,cotSal:0,net:y.f,cotPat:0,cout:y.f,pb:''})})});
+  Object.values(SP).forEach(x=>{const k=norm(x.agent);const tx=num(agent(x.agent)?.tauxH);
+    if(!ctx.bul.has(k))Object.entries(x.D).forEach(([g,y])=>{if(!y.h&&!y.f)return;const brut=y.h*tx,cs=brut*c.tauxSal,cp=brut*c.tauxPat;
+      L.push({agent:x.agent,g,type:'Calcul par taux',h:y.h,brut,cotSal:cs,net:brut-cs+y.f,cotPat:cp,cout:brut+cp+y.f,pb:y.h>0&&!tx?'Taux horaire manquant':g==='Sans groupe'?'Site sans groupe':S.bul.length?'Fiche de paie non importée':'',tx})});
+    Object.entries(x.N).forEach(([g,y])=>{if(!y.h&&!y.f)return;const m=y.f+y.h*tx;
+      L.push({agent:x.agent,g,type:'Coût global seul',h:y.h,brut:0,cotSal:0,net:m,cotPat:0,cout:m,pb:y.h>0&&!tx?'Taux horaire manquant':g==='Sans groupe'?'Site sans groupe':'',tx})})});
   return L}
 function sumBy(L,key){const R={};L.forEach(l=>{const k=key(l);const x=R[k]??={k,n:new Set(),...Object.fromEntries(SK.map(s=>[s,0]))};x.n.add(norm(l.agent));SK.forEach(s=>x[s]+=l[s]||0)});return R}
 const allGroups=extra=>{const cfg=S.cfg.groupes||[];return[...cfg,...uniq(extra.filter(g=>!cfg.includes(g)))]};
@@ -1028,18 +1026,16 @@ function vSynth(){
   const groups=allGroups(Object.keys(G));const tot=T.cout;
   const row=(lab,x,bold)=>`<tr${bold?'':` class="click" data-mg="${esc(lab)}" title="Voir le détail de ce groupe"`}><td>${bold?'<b>'+esc(lab)+'</b>':'<b>'+esc(lab)+'</b>'}</td><td class="num">${fH(x?.h)}</td><td class="num">${fE(r2(x?.brut||0))}</td><td class="num">${fE(r2(x?.cotSal||0))}</td><td class="num">${fE(r2(x?.net||0))}</td><td class="num">${fE(r2(x?.cotPat||0))}</td><td class="num"><b>${fE(r2(x?.cout||0))}</b></td><td class="num">${pct((x?.cout||0)/tot)}</td></tr>`;
   const synth=`<div class="scroll"><table><thead><tr><th>Groupe</th><th class="num">Heures</th><th class="num">Brut</th><th class="num">Charges salariales</th><th class="num">Net</th><th class="num">Charges patronales</th><th class="num">Coût total employeur</th><th class="num">% du total</th></tr></thead><tbody>${groups.map(g=>row(g,G[g])).join('')}</tbody><tfoot>${row('TOTAL GÉNÉRAL',T,true).replace('<tr>','<tr>')}</tfoot></table></div>`;
-  const BT=sumBy(L,l=>l.type);const types=['Fiche de paie','Calcul par taux','Coût global seul'];
-  const tDesc={"Fiche de paie":"salariés déclarés, montants réels des fiches importées","Calcul par taux":`déclarés sans fiche : heures × taux horaire, charges ${pct(c.tauxSal)} / ${pct(c.tauxPat)}`,"Coût global seul":"auto-entrepreneurs : forfaits + heures × taux horaire"};
+  const BT=sumBy(L,l=>l.type);const types=['Fiche de paie','Forfait appli (déclaré)','Calcul par taux','Coût global seul'];
+  const tDesc={"Fiche de paie":"lignes déclarées, montants réels des fiches importées","Forfait appli (déclaré)":"forfaits saisis dans l'appli sur les lignes déclarées, ajoutés au coût de la fiche","Calcul par taux":`déclarés sans fiche : heures × taux horaire, charges ${pct(c.tauxSal)} / ${pct(c.tauxPat)}`,"Coût global seul":"lignes non déclarées (auto-entrepreneurs et heures hors fiche) : forfaits + heures × taux horaire"};
   const tTab=`<div class="scroll"><table><thead><tr><th>Mode de calcul</th><th class="num">Personnes</th><th class="num">Heures</th><th class="num">Brut</th><th class="num">Charges salariales</th><th class="num">Net</th><th class="num">Charges patronales</th><th class="num">Coût total employeur</th></tr></thead><tbody>${types.map(t=>{const x=BT[t];return`<tr><td><b>${t}</b><br><span class="mut" style="font-size:12px">${tDesc[t]}</span></td><td class="num">${x?x.n.size:'–'}</td><td class="num">${fH(x?.h)}</td><td class="num">${fE(r2(x?.brut||0))}</td><td class="num">${fE(r2(x?.cotSal||0))}</td><td class="num">${fE(r2(x?.net||0))}</td><td class="num">${fE(r2(x?.cotPat||0))}</td><td class="num"><b>${fE(r2(x?.cout||0))}</b></td></tr>`}).join('')}</tbody></table></div>`;
   const bad=L.filter(l=>l.pb);const nAg=new Set(L.map(l=>norm(l.agent))).size;const sumG=groups.reduce((a,g)=>a+(G[g]?.cout||0),0);const ecart=r2(tot-sumG);
-  const fApp=masseData().T.fApp;
   const ctrl=`<div class="ctrl"><div><span>Coût total du mois (toutes lignes)</span><b>${fE(r2(tot))}</b></div><div><span>Écart avec le total par groupe</span><b class="${ecart?'ko':'ok'}">${ecart?fE(ecart)+' · vérifier':'0 · OK'}</b></div><div><span>Personnes · lignes</span><b>${nAg} · ${L.length}</b></div><div><span>Lignes à corriger</span><b class="${bad.length?'ko':'ok'}">${bad.length?bad.length:'0 · OK'}</b></div></div>`;
   const badTab=bad.length?`<div class="scroll"><table><thead><tr><th>Agent</th><th>Groupe</th><th>Mode de calcul</th><th class="num">Heures</th><th>À corriger</th></tr></thead><tbody>${bad.sort((a,b)=>a.pb.localeCompare(b.pb)||a.agent.localeCompare(b.agent)).map(l=>`<tr${l.bul?` class="click" data-e="bul" data-id="${esc(l.bul)}"`:''}><td><b>${esc(l.agent)}</b></td><td>${esc(l.g)}</td><td>${esc(l.type)}</td><td class="num">${fH(l.h)}</td><td><span class="chip abs">${esc(l.pb)}</span></td></tr>`).join('')}</tbody></table></div>`:'';
   const params=`<div class="card mpar"><h3>Taux de charges par défaut</h3><p class="mut" style="margin:0 0 10px;font-size:13px">Utilisés pour les salariés déclarés dont la fiche de paie n'est pas importée (mode « Calcul par taux »). Valeurs reprises de votre fichier Excel.</p><div class="mparg"><label>Charges salariales (% du brut)<input type="number" step="0.01" min="0" id="mTS" value="${r2(c.tauxSal*100)}"></label><label>Charges patronales (% du brut)<input type="number" step="0.01" min="0" id="mTP" value="${r2(c.tauxPat*100)}"></label><button class="btn" data-a="saveMCfg">Enregistrer</button></div><p class="mut" style="margin:10px 0 0;font-size:13px">Le taux horaire de chaque agent se saisit dans sa fiche agent (Paramètres) ou dans l'onglet « Détail ».</p></div>`;
   return`<h3 class="msec" style="margin-top:6px">Synthèse · ${esc(mLabel(S.M))}</h3>${synth}
    <h3 class="msec">Contrôles du mois</h3>${ctrl}${badTab}
    <h3 class="msec">Par mode de calcul</h3>${tTab}
-   ${fApp?`<p class="mut" style="font-size:13px;margin:8px 0 0">Forfaits saisis dans l'appli pour les salariés qui ont une fiche de paie : <b>${fE(r2(fApp))}</b>, <b>non inclus</b> ci-dessus (à comparer avec les fiches, voir « Détail »).</p>`:''}
    ${params}`;
 }
 // évolution : coût total employeur par groupe sur 12 mois consécutifs
@@ -1075,7 +1071,7 @@ function vMasse(){const v=S.mView||'synth';
   const head=`<div class="tools"><h2>Masse salariale · ${esc(mLabel(S.M))}</h2><button class="btn pri" data-a="importBul">Importer des fiches de paie (PDF)</button><button class="btn" data-a="exportMasse">Exporter Excel</button></div>
    <div class="mtabs" role="tablist">${[['synth','Synthèse'],['evo','Évolution'],['detail','Détail']].map(([k,l])=>`<button type="button" role="tab" data-mv="${k}" aria-selected="${v===k}">${l}</button>`).join('')}</div>`;
   return head+(v==='evo'?vEvo():v==='detail'?vMasseDetail():vSynth())}
-function bulDetail(id){const b=S.bul.find(x=>x.id===id);if(!b)return;const v=mVals(b);const parts=partsOf(b,groupHours());
+function bulDetail(id){const b=S.bul.find(x=>x.id===id);if(!b)return;const v=mVals(b);const parts=partsOf(b,lineSplit());
   const kp=(x,l)=>`<div class="kpi"><b>${x}</b><span>${l}</span></div>`;
   const tbl=(head,rows)=>`<div class="scroll full"><table><thead><tr>${head.map(x=>`<th${/^(Base|Taux|Montant|Heures|Part|Coût|Brut|Net)/.test(x)?' class="num"':''}>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
   const ags=uniq([...S.agents.map(a=>a.nom),...recapAll().map(r=>r.agent)]);
@@ -1124,16 +1120,13 @@ async function importBulletins(files){
 }
 async function exportMasse(){
   if(typeof XLSX==='undefined'){toast("Module Excel indisponible");return}
-  const{G,T,rows,ae}=masseData();const wb=XLSX.utils.book_new();const add=(n,a)=>{const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map((_,i)=>({wch:i?16:34}));XLSX.utils.book_append_sheet(wb,ws,n)};
+  const{T,rows,ae}=masseData();const wb=XLSX.utils.book_new();const add=(n,a)=>{const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map((_,i)=>({wch:i?16:34}));XLSX.utils.book_append_sheet(wb,ws,n)};
   {const L=masseLines(),SG=sumBy(L,l=>l.g),gs=allGroups(Object.keys(SG)),tt=Object.fromEntries(SK.map(k=>[k,L.reduce((a,l)=>a+(l[k]||0),0)]));const ln=x=>[r2(x?.h||0),r2(x?.brut||0),r2(x?.cotSal||0),r2(x?.net||0),r2(x?.cotPat||0),r2(x?.cout||0)];
    add('Synthèse',[['Groupe','Heures','Brut','Charges salariales','Net','Charges patronales','Coût total employeur','% du total'],...gs.map(g=>[g,...ln(SG[g]),tt.cout?Math.round((SG[g]?.cout||0)/tt.cout*10000)/10000:0]),['TOTAL GÉNÉRAL',...ln(tt),1]]);
    add('Lignes',[['Agent','Groupe','Mode de calcul','Heures','Brut','Charges salariales','Net','Charges patronales','Coût total employeur','Contrôle'],...L.map(l=>[l.agent,l.g,l.type,...ln(l),l.pb||'OK'])]);
    if(S.evo){const ev=S.evo,eg=allGroups(ev.months.flatMap(m=>Object.keys(ev.res[m].G)));add('Évolution',[['Mois',...eg,'Total'],...ev.months.map(m=>[mLabel(m),...eg.map(g=>r2(ev.res[m].G[g]||0)),r2(ev.res[m].tot)])])}}
-  add('Par groupe',[['Groupe de chantier','Déclarés','Heures payées (fiches)','Brut','Cotisations salariales','Cotisations patronales','Net payé','Coût employeur (fiches)','Forfaits appli déclarés (non inclus)','Auto-entrepreneurs','Heures AE','Montant AE','Masse totale','Part'],
-    ...G.map(x=>[x.g,x.n,r2(x.hPay),r2(x.brut),r2(x.cotSal),r2(x.cotPat),r2(x.net),r2(x.cout),r2(x.fApp),x.aeN,r2(x.aeH),r2(x.aeM),r2(x.tot),T.tot?Math.round(x.tot/T.tot*10000)/10000:0]),
-    ['Total',S.bul.length,r2(T.hPay),r2(T.brut),r2(T.cotSal),r2(T.cotPat),r2(T.net),r2(T.cout),r2(T.fApp),T.aeN,r2(T.aeH),r2(T.aeM),r2(T.tot),1]]);
-  add('Déclarés',[['Salarié','Agent dans l\'appli','Matricule','Emploi','Groupes (part)','Heures payées','Brut','Cotisations salariales','Cotisations patronales','Allègements','Net payé','Indemnités non soumises','Coût employeur (fiche)','Forfaits appli (non inclus)','Taux charges patronales'],
-    ...rows.map(({b,v,parts})=>[b.nom,b.agent||'',b.matricule,b.emploi,parts.map(p=>p.g+' '+Math.round(p.p*1000)/10+'%').join(' ; '),v.hPay,v.brut,v.cotSal,v.cotPat,v.allegements,v.net,v.indem,v.cout,v.fApp,v.brut?Math.round(v.cotPat/v.brut*10000)/10000:''])]);
+  add('Déclarés',[['Salarié','Agent dans l\'appli','Matricule','Emploi','Groupes (part)','Heures payées','Brut','Cotisations salariales','Cotisations patronales','Allègements','Net payé','Indemnités non soumises','Coût employeur (fiche)','Forfaits appli (lignes déclarées)','Coût total','Taux charges patronales'],
+    ...rows.map(({b,v,parts})=>[b.nom,b.agent||'',b.matricule,b.emploi,parts.map(p=>p.g+' '+Math.round(p.p*1000)/10+'%').join(' ; '),v.hPay,v.brut,v.cotSal,v.cotPat,v.allegements,v.net,v.indem,v.cout,v.fApp,v.total,v.brut?Math.round(v.cotPat/v.brut*10000)/10000:''])]);
   add('Auto-entrepreneurs',[['Agent','Contrat','Groupe de chantier','Heures','Taux horaire','Montant des heures','Forfaits','Total'],
     ...ae.flatMap(e=>Object.entries(e.G).map(([g,y])=>[e.agent,e.contrat,g,r2(y.h),e.tx||'',e.tx?r2(y.h*e.tx):'',r2(y.f),r2(y.f+(e.tx?y.h*e.tx:0))]))]);
   add('Répartition déclarés',[['Salarié','Groupe de chantier','Heures du mois','Part','Brut','Cotisations salariales','Cotisations patronales','Net payé','Coût employeur'],
