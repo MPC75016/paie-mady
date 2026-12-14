@@ -949,7 +949,7 @@ function lineSplit(){const ctx=declCtx(),A={};
   const hb={},bb={};S.bul.forEach(b=>{if(!b.agent)return;const k=norm(b.agent);hb[k]=(hb[k]||0)+(b.hPay||0);bb[k]=(bb[k]||0)+(b.brut||0)});
   Object.entries(A).forEach(([k,x])=>{if(!(k in hb))return;
     if(!bb[k]){Object.entries(x.D).forEach(([g,y])=>{const z=x.N[g]??={h:0,f:0};z.h+=y.h;z.f+=y.f;x.hors=(x.hors||0)+y.h});x.D={};return} // fiche à zéro
-    if(ctx.expl.has(k))return;const cap=hb[k];if(cap<10||bb[k]/cap>40)return; // fiche au forfait : pas d'heures comparables
+    if(ctx.expl.has(k))return;const cap=hb[k];if(!(cap>0))return; // fiche sans heures (forfait mensuel) : rien à comparer
     const tD=Object.values(x.D).reduce((a,y)=>a+y.h,0);if(tD<=cap+0.5)return;const r=(tD-cap)/tD;x.hors=tD-cap;
     Object.entries(x.D).forEach(([g,y])=>{if(y.h<=0)return;const m=y.h*r;y.h-=m;const z=x.N[g]??={h:0,f:0};z.h+=m})});
   return A}
