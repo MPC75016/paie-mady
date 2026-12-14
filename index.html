@@ -76,7 +76,7 @@ tr.vok td{background:light-dark(#e6f4ec,#14261c)!important}tr.vok td:first-child
 .mut{color:var(--mut)}
 .empty{padding:48px 20px;text-align:center;color:var(--mut)}
 .empty strong{display:block;color:var(--ink);font:600 22px/1.2 "Source Serif 4",serif;margin-bottom:6px}
-.txin{width:90px;min-height:32px;padding:4px 8px;text-align:right}tr.aenotx td{background:var(--warnbg)}
+.txin{width:90px;min-height:32px;padding:4px 8px;text-align:right}.txin.hmod{border-color:var(--accent,#2563eb);background:#eef4ff;font-weight:600}tr.aenotx td{background:var(--warnbg)}
 .mtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 14px}.mtabs button{border:0;background:none;padding:9px 14px;font-weight:600;color:var(--mut);border-bottom:3px solid transparent;cursor:pointer}.mtabs button[aria-selected=true]{color:var(--slate);border-bottom-color:var(--pri)}
 .ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px}.ctrl div{background:var(--panel);border-radius:8px;padding:10px 14px}.ctrl span{display:block;font-size:13px;color:var(--mut)}.ctrl b{font-size:18px}.ctrl b.ok{color:var(--ok)}.ctrl b.ko{color:light-dark(#a3434f,#f0a7b1)}
 .mpar{margin-top:22px;max-width:760px}.mparg{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}.mparg label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}.mparg input{width:150px}
@@ -798,7 +798,7 @@ document.addEventListener('click',async e=>{
   if(a==='importBul')$('#bulIn').click();if(a==='exportMasse')exportMasse();
   if(a==='resetM'){S.mG=[];S.q='';S.openF=null;render()}
   if(a==='evoRefresh'){S.evo=null;render()}
-  if(a==='saveMCfg'){const ts=num($('#mTS').value)/100,tp=num($('#mTP').value)/100,ta=num($('#mTA').value);try{await db.doc('config/masse').set({tauxSal:ts,tauxPat:tp,tauxAE:ta});S.evo=null;toast('Taux de charges enregistrés')}catch(er){toast('Erreur : '+er.message)}}
+  if(a==='saveMCfg'){const ts=num($('#mTS').value)/100,tp=num($('#mTP').value)/100,ta=num($('#mTA').value);try{await db.doc('config/masse').set({...(S.mCfg||{}),tauxSal:ts,tauxPat:tp,tauxAE:ta});S.evo=null;toast('Taux de charges enregistrés')}catch(er){toast('Erreur : '+er.message)}}
   if(a==='firstMonth')createMonth(START);
   if(a==='addP'){S.cfg.prestations.push({nom:'',mode:'Horaire',forfait:''});render()}
   if(a==='saveCfg'){const ls=id=>$(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
@@ -952,6 +952,12 @@ function lineSplit(){const ctx=declCtx(),A={};
     if(ctx.expl.has(k))return;const cap=hb[k];if(!(cap>0))return; // fiche sans heures (forfait mensuel) : rien à comparer
     const tD=Object.values(x.D).reduce((a,y)=>a+y.h,0);if(tD<=cap+0.5)return;const r=(tD-cap)/tD;x.hors=tD-cap;
     Object.entries(x.D).forEach(([g,y])=>{if(y.h<=0)return;const m=y.h*r;y.h-=m;const z=x.N[g]??={h:0,f:0};z.h+=m})});
+  // heures non déclarées corrigées à la main dans la masse salariale (sans toucher aux autres onglets) :
+  // le total saisi remplace le total calculé, réparti entre les groupes au prorata des heures calculées
+  const OV=(S.mH||{})[S.M]||{};
+  Object.entries(OV).forEach(([k,hv])=>{const x=A[k];if(!x||hv==null||!isFinite(hv))return;const e=Object.entries(x.N);if(!e.length)return;
+    const t=e.reduce((a,[,y])=>a+y.h,0);x.hAuto=t;x.hMod=true;
+    if(t>0)e.forEach(([,y])=>{y.h=hv*y.h/t});else{e.forEach(([,y])=>{y.h=0});e[0][1].h=hv}});
   return A}
 // répartition d'une fiche de paie entre les groupes : au prorata des heures des lignes déclarées
 function partsOf(b,SP){const x=SP[norm(b.agent||'')];const pick=k=>{if(!x)return null;const e=Object.entries(x.D).map(([g,y])=>[g,y[k]]).filter(([,v])=>v>0);const t=e.reduce((a,[,v])=>a+v,0);return t>0?e.map(([g,v])=>({g,h:k==='h'?v:0,p:v/t})):null};
@@ -970,8 +976,8 @@ function masseData(){const SP=lineSplit();const T={...Object.fromEntries(MK.map(
   const bulA=new Set(S.bul.filter(b=>b.agent).map(b=>norm(b.agent)));
   S.bul.forEach(b=>{const v=mVals(b);v.fApp=r2(sumD(SP[norm(b.agent||'')]?.D,'f'));v.hors=SP[norm(b.agent||'')]?.hors||0;v.total=r2(v.cout+v.fApp);MK.forEach(k=>T[k]+=v[k]);T.fApp+=v.fApp;rows.push({b,v,parts:partsOf(b,SP)})});
   const dTx=num(mCfg().tauxAE);
-  Object.values(SP).forEach(x=>{const ng=Object.entries(x.N).filter(([,y])=>y.h||y.f);if(!ng.length)return;const own=num(agent(x.agent)?.tauxH);const tx=own||dTx;
-    const e={agent:x.agent,contrat:contratOf(x.agent)||'(vide)',own,tx,h:0,f:0,m:0,G:Object.fromEntries(ng),hors:x.hors||0,partiel:Object.keys(x.D).length>0||bulA.has(norm(x.agent))};
+  Object.values(SP).forEach(x=>{const ng=Object.entries(x.N).filter(([,y])=>y.h||y.f||x.hMod);if(!ng.length)return;const own=num(agent(x.agent)?.tauxH);const tx=own||dTx;
+    const e={agent:x.agent,contrat:contratOf(x.agent)||'(vide)',own,tx,h:0,f:0,m:0,G:Object.fromEntries(ng),hors:x.hors||0,hMod:!!x.hMod,hAuto:x.hAuto||0,partiel:Object.keys(x.D).length>0||bulA.has(norm(x.agent))};
     ng.forEach(([,y])=>{e.h+=y.h;e.f+=y.f;e.m+=y.f+(tx?y.h*tx:0)});ae.push(e);T.aeN++;T.aeH+=e.h;T.aeF+=e.f;T.aeM+=e.m;if(!tx&&e.h>0)T.aeHsans+=e.h});
   return{T,rows,ae:ae.sort((a,b)=>a.agent.localeCompare(b.agent))}}
 function tauxData(list){const R={};list.forEach(b=>(b.cotis||[]).forEach(c=>{const k=(c.cat?c.cat+' · ':'')+c.lib;const x=R[k]??={k,cat:c.cat,lib:c.lib,base:0,mSal:0,mPat:0,tS:new Set(),tP:new Set(),n:0,exo:!!c.exo};
@@ -979,6 +985,11 @@ function tauxData(list){const R={};list.forEach(b=>(b.cotis||[]).forEach(c=>{con
 const tRange=s=>{const a=[...s].sort((x,y)=>x-y);return!a.length?'–':a.length===1?tx(a[0]):tx(a[0])+' à '+tx(a[a.length-1])};
 document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset?.assoc||!t.value)return;const b=S.bul.find(x=>x.id===t.value);if(!b)return;const nom=t.dataset.assoc;
   try{await db.doc('bulletins/'+b.id).update({agent:nom});if(b.matricule){const r=db.doc('config/matricules');const d=await r.get();const map=d.exists?d.data().map||{}:{};map[b.matricule]=nom;await r.set({map})}S.evo=null;toast('Fiche de '+b.nom+' rattachée à '+nom)}catch(er){toast('Erreur : '+er.message)}});
+// heures non déclarées du mois corrigées dans la masse salariale seulement (document config/masseHeures, par mois)
+document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset?.hn)return;const k=norm(t.dataset.hn);const raw=String(t.value).trim();
+  const all=JSON.parse(JSON.stringify(S.mH||{}));const m=all[S.M]||{};if(raw==='')delete m[k];else m[k]=r2(num(raw));
+  if(Object.keys(m).length)all[S.M]=m;else delete all[S.M];
+  try{await db.doc('config/masseHeures').set(all);S.mH=all;S.evo=null;render();toast(raw===''?'Heures recalculées depuis l\'appli pour '+t.dataset.hn:'Heures modifiées pour '+t.dataset.hn+' (masse salariale seulement)')}catch(er){toast('Erreur : '+er.message)}});
 // taux horaire d'un auto-entrepreneur, saisi directement dans le tableau
 document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset?.taux)return;const nom=t.dataset.taux;const v=num(t.value);
   try{const a=agent(nom);if(a)await db.doc('agents/'+a.id).update({tauxH:v||null});else await db.collection('agents').add({nom,contrat:'',tauxH:v||null});toast('Taux horaire enregistré pour '+nom)}catch(er){toast('Erreur : '+er.message)}});
@@ -998,7 +1009,7 @@ function vMasseDetail(){
   const sRows=fr.map(({b,v,parts})=>`<tr class="click" data-e="bul" data-id="${esc(b.id)}" title="Voir le détail du bulletin"><td><b>${esc(b.nom)}</b>${b.agent&&nameToks(b.agent).join(' ')!==nameToks(b.nom).join(' ')?`<br><span class="mut" style="font-size:12px">= ${esc(b.agent)}</span>`:''}${!b.agent?'<br><span class="chip abs">Agent à choisir</span>':''}${v.hors?`<br><span class="chip" title="Heures de l'appli au-delà des heures de la fiche : comptées en coût global seul">+ ${fH(v.hors)} h hors fiche</span>`:''}${b.erreurs?.length?'<br><span class="chip abs">À vérifier</span>':''}</td><td>${esc(b.matricule)}</td><td>${esc(b.emploi)}</td><td>${parts.map(p=>`<span class="chip">${esc(p.g)}${parts.length>1?' · '+pct(p.p):''}</span>`).join('')}</td><td class="num">${fH(v.hPay)}</td><td class="num">${fE(v.brut)}</td><td class="num">${fE(v.cotSal)}</td><td class="num">${fE(v.cotPat)}</td><td class="num">${fE(v.net)}</td><td class="num">${fE(v.cout)}</td><td class="num">${fE(v.fApp)}</td><td class="num"><b>${fE(v.total)}</b></td><td class="num">${pct(v.cotPat/v.brut)}</td></tr>`).join('');
   const sTab=S.bul.length?`<div class="scroll"><table><thead><tr><th>Salarié</th><th>Matricule</th><th>Emploi</th><th>Groupes</th><th class="num">Heures payées</th><th class="num">Brut</th><th class="num">Cotis. salariales</th><th class="num">Cotis. patronales</th><th class="num">Net payé</th><th class="num">Coût employeur (fiche)</th><th class="num">Forfaits appli</th><th class="num">Coût total</th><th class="num">Taux charges pat.</th></tr></thead><tbody>${sRows||'<tr><td colspan="13" class="mut">Aucun salarié ne correspond aux filtres.</td></tr>'}</tbody></table></div>`:`<p class="mut">Aucune fiche de paie importée pour ce mois : cliquez sur « Importer des fiches de paie (PDF) ».</p>`;
   const fae=ae.filter(e=>inG(Object.keys(e.G))&&match(e.agent,e.contrat,...Object.keys(e.G)));
-  const aRows=fae.map(e=>`<tr class="${!e.tx&&e.h>0?'aenotx':''}"><td><b>${esc(e.agent)}</b>${e.partiel?`<br><span class="chip">en partie déclaré${e.hors?' · '+fH(e.hors)+' h hors fiche':''}</span>`:''}</td><td>${esc(e.contrat)}</td><td>${Object.keys(e.G).map(g=>`<span class="chip">${esc(g)}</span>`).join('')}</td><td class="num">${fH(e.h)}</td><td class="num"><input type="number" step="0.01" min="0" class="txin" data-taux="${esc(e.agent)}" value="${e.own||''}" placeholder="${e.tx?String(e.tx).replace('.',',')+' (défaut)':'€ / h'}" aria-label="Taux horaire de ${esc(e.agent)}"></td><td class="num">${e.tx&&e.h?fE(r2(e.h*e.tx)):e.h?'<span class="chip abs">taux à saisir</span>':'–'}</td><td class="num">${fE(r2(e.f))}</td><td class="num"><b>${fE(r2(e.m))}</b></td></tr>`).join('');
+  const aRows=fae.map(e=>`<tr class="${!e.tx&&e.h>0?'aenotx':''}"><td><b>${esc(e.agent)}</b>${e.partiel?`<br><span class="chip">en partie déclaré${e.hors?' · '+fH(e.hors)+' h hors fiche':''}</span>`:''}</td><td>${esc(e.contrat)}</td><td>${Object.keys(e.G).map(g=>`<span class="chip">${esc(g)}</span>`).join('')}</td><td class="num"><input type="number" step="0.01" min="0" class="txin${e.hMod?' hmod':''}" data-hn="${esc(e.agent)}" value="${e.hMod?String(r2(e.h)):''}" placeholder="${String(r2(e.hMod?e.hAuto:e.h)).replace('.',',')}" aria-label="Heures du mois de ${esc(e.agent)}" title="Heures comptées dans la masse salariale uniquement. Videz la case pour revenir au calcul de l'appli.">${e.hMod?`<br><span class="mut" style="font-size:11px">calculé : ${fH(e.hAuto)} h</span>`:''}</td><td class="num"><input type="number" step="0.01" min="0" class="txin" data-taux="${esc(e.agent)}" value="${e.own||''}" placeholder="${e.tx?String(e.tx).replace('.',',')+' (défaut)':'€ / h'}" aria-label="Taux horaire de ${esc(e.agent)}"></td><td class="num">${e.tx&&e.h?fE(r2(e.h*e.tx)):e.h?'<span class="chip abs">taux à saisir</span>':'–'}</td><td class="num">${fE(r2(e.f))}</td><td class="num"><b>${fE(r2(e.m))}</b></td></tr>`).join('');
   const aTab=ae.length?`<div class="scroll"><table><thead><tr><th>Agent</th><th>Contrat</th><th>Groupes</th><th class="num">Heures du mois</th><th class="num">Taux horaire</th><th class="num">Montant des heures</th><th class="num">Forfaits</th><th class="num">Total</th></tr></thead><tbody>${aRows||'<tr><td colspan="8" class="mut">Aucun agent ne correspond aux filtres.</td></tr>'}</tbody><tfoot><tr><td>Total</td><td></td><td></td><td class="num">${fH(T.aeH)}</td><td></td><td class="num">${fE(r2(T.aeM-T.aeF))}</td><td class="num">${fE(r2(T.aeF))}</td><td class="num">${fE(r2(T.aeM))}</td></tr></tfoot></table></div>`:`<p class="mut">Aucun auto-entrepreneur avec des heures ou des forfaits ce mois-ci.</p>`;
   const td=tauxData(S.bul);let lastCat=null;
   const tRows=td.map(x=>{const g=x.cat&&x.cat!==lastCat?`<tr class="grp"><td colspan="7">${esc(x.cat)}</td></tr>`:'';lastCat=x.cat||null;
@@ -1010,7 +1021,7 @@ function vMasseDetail(){
     +`<p class="mut" style="margin:0 0 6px;font-size:13px">Les totaux par groupe sont dans « Synthèse ». Ici : le détail de chaque personne. Cliquez sur une fiche pour voir le bulletin complet.</p>`
     +`<h3 class="msec">Déclarés · fiches de paie <span class="mut" style="font:500 14px Inter">${fr.length} / ${rows.length}</span></h3>${filt}${sTab}`
     +(est.length?`<h3 class="msec">Déclarés sans fiche · calcul par taux <span class="mut" style="font:500 14px Inter">${est.length}</span></h3><p class="mut" style="margin:-6px 0 10px;font-size:13px">Brut = heures × taux horaire ; charges = ${pct(cm.tauxSal)} salariales et ${pct(cm.tauxPat)} patronales (réglables dans « Synthèse ») ; forfaits ajoutés au net et au coût, sans charges. Importez la fiche de paie pour remplacer cette estimation par les montants réels.</p>${eTab}`:'')
-    +`<h3 class="msec">Non déclaré · coût global seul <span class="mut" style="font:500 14px Inter">${fae.length} / ${ae.length}</span></h3><p class="mut" style="margin:-6px 0 10px;font-size:13px">Auto-entrepreneurs (contrat vide, « Non déclaré », « Hors IDF ») et heures des salariés en partie déclarés qui ne sont pas sur leur fiche (lignes non cochées « Déclaré » dans Sites fixes). Saisissez le taux horaire de chaque agent payé à l'heure : il est enregistré dans sa fiche agent et resservira les mois suivants.</p>${aTab}`
+    +`<h3 class="msec">Non déclaré · coût global seul <span class="mut" style="font:500 14px Inter">${fae.length} / ${ae.length}</span></h3><p class="mut" style="margin:-6px 0 10px;font-size:13px">Auto-entrepreneurs (contrat vide, « Non déclaré », « Hors IDF ») et heures des salariés en partie déclarés qui ne sont pas sur leur fiche (lignes non cochées « Déclaré » dans Sites fixes). Saisissez le taux horaire de chaque agent payé à l'heure : il est enregistré dans sa fiche agent et resservira les mois suivants. Les heures du mois peuvent aussi être corrigées ici : la correction ne vaut que pour la masse salariale de ce mois (les autres onglets ne changent pas) ; videz la case pour revenir aux heures calculées.</p>${aTab}`
 
 }
 // ---------- masse salariale : synthèse et évolution (sur le modèle du fichier Excel « Masse salariale mensuelle »)
@@ -1179,6 +1190,7 @@ function err(e){toast('Connexion à la base interrompue ('+(e?.code||'erreur')+'
   const list=(c,k,fn)=>db.collection(c).onSnapshot(s=>{S[k]=s.docs.map(d=>({id:d.id,...d.data()}));fn?.();render()},err);
   list('agents','agents');list('sites','sites');list('absences','abs');
   db.doc('config/masse').onSnapshot(s=>{S.mCfg=s.exists?s.data():{};render()},err);
+  db.doc('config/masseHeures').onSnapshot(s=>{S.mH=s.exists?s.data():{};S.evo=null;render()},err);
   db.doc('config/securite').onSnapshot(s=>{SEC=s.exists?s.data():null;checkLock();bumpIdle();render()},e=>{SEC=null;checkLock();err(e)});
   db.doc('config/listes').onSnapshot(s=>{if(s.exists){const d=s.data();S.cfg={contrats:[...(d.contrats||[])],groupes:[...(d.groupes||[])],absences:[...(d.absences||[])],prestations:(d.prestations||[]).map(p=>({...p}))}}render()},err);
   list('mois','moisList',()=>{clearTimeout(timer);S.ready.mois=1;S.moisList.sort((a,b)=>b.id.localeCompare(a.id));if(!S.M&&S.moisList.length){S.M=S.moisList[0].id;subMonth()}autoMonth()});
