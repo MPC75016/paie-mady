@@ -627,6 +627,8 @@ function intForm(i={}){
    <div class="full" id="iH" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">${F('hDebut','Heure de début','time',i.hDebut)}${F('hFin','Heure de fin','time',i.hFin)}${F('nb','Nb de jours / fois','number',i.nb||1,'step="1" min="1"')}${F('hTot',"Total d'heures",'number',i.hTot??'','step="0.01" min="0"')}</div>
    <div class="full" id="iF" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">${F('forfait','Forfait unitaire (€)','number',i.forfait,'step="0.01"')}${F('nbF','Quantité','number',i.nb||1,'step="1" min="1"')}</div>
    <div class="full calc" id="iCalc"></div>
+   ${i.id?'':`<div class="full" id="iMulti"><div id="mRows"></div><button type="button" class="btn ghost" id="mAdd">+ Ajouter une personne</button>
+     <p class="mut" style="font-size:12px;margin:4px 0 0">Même date, même site, même prestation. Pour chaque personne, laissez les heures vides pour reprendre celles de la première personne. Une ligne d'intervention est créée par personne.</p></div>`}
    <label class="full">Commentaire<textarea name="comment">${esc(i.comment)}</textarea></label>`,
   {path:i.id&&'interventions/'+i.id,ro,onDel:i.id&&(()=>db.doc('interventions/'+i.id).delete()),
    onInput:(v,form)=>{const p=prest(v.prest);const t=document.activeElement?.name;
@@ -639,8 +641,14 @@ function intForm(i={}){
      if(t==='hTot')form.hTot.dataset.manual=1;else if(!form.hTot.dataset.manual&&!(t==null&&i.id&&i.hTot!=null&&i.hTot!=='')&&form.hDebut.value&&form.hFin.value)form.hTot.value=r2(dur(form.hDebut.value,form.hFin.value)*(num(form.nb.value)||1));
      form.querySelector('#iH').style.display=p&&!fo?'grid':'none';form.querySelector('#iF').style.display=p&&fo?'grid':'none';
      const c=intCalc({...v,forfait:form.forfait.value,mode:form.mode.value,nb:fo?v.nbF:v.nb,hTot:form.hTot.value});
-     form.querySelector('#iCalc').textContent=!p?'Choisissez le type de prestation.':fo?`Forfait : ${fE(c.forfait)}`:`Total : ${fH(c.heures)} h`},
+     form.querySelector('#iCalc').textContent=!p?'Choisissez le type de prestation.':fo?`Forfait : ${fE(c.forfait)}`:`Total : ${fH(c.heures)} h`;
+     form.querySelectorAll('#mRows .mrow').forEach(row=>{row.querySelector('.mH').style.display=fo?'none':'contents';row.querySelector('.mF').style.display=fo?'contents':'none';
+       const m=multiVal(row,v,form,fo);row.querySelector('.mCalc').textContent=!p?'':fo?fE(m.forfait*m.nb):fH(m.heures)+' h'})},
    onSave:async v=>{if(isTr(v.agent)&&v.date?.slice(0,7)===S.M){toast(trMsg(v.agent));return false}
+     const form=$('#dform');const fo0=v.mode==='Forfait';
+     const extras=[...(form?.querySelectorAll('#mRows .mrow')||[])].map(row=>multiVal(row,v,form,fo0)).filter(m=>m.agent);
+     for(const m of extras)if(isTr(m.agent)&&v.date?.slice(0,7)===S.M){toast(trMsg(m.agent));return false}
+     if(extras.some(m=>norm(m.agent)===norm(v.agent))||new Set(extras.map(m=>norm(m.agent))).size<extras.length){toast('La même personne est saisie deux fois');return false}
      const p=prest(v.prest);if(!v.agent||!p||!v.date){toast('Date, agent et prestation sont obligatoires');return false}
      const fo=v.mode==='Forfait';const nb=num(fo?v.nbF:v.nb)||1;const hT=!fo&&v.hTot!==''?num(v.hTot):null;const c=intCalc({...v,mode:v.mode,nb,hTot:hT});
      if(fo&&!num(v.forfait)){toast('Indiquez le montant du forfait');return false}
@@ -649,8 +657,25 @@ function intForm(i={}){
      if(!fo&&(!v.hDebut||!v.hFin)&&hT==null){toast("Renseignez les heures de début et de fin, ou le total d'heures");return false}
      await ensureAgent(v.agent);await ensureSite(v.site);
      await (i.id?db.doc('interventions/'+i.id).set(doc):db.collection('interventions').add(doc));
-     toast(doc.mois!==S.M?'Enregistré dans '+mLabel(doc.mois):'Enregistré')}});
+     for(const m of extras){await ensureAgent(m.agent);
+       await db.collection('interventions').add({...doc,valide:false,agent:m.agent,hDebut:fo?'':m.hDebut,hFin:fo?'':m.hFin,hTot:fo?null:m.hTot,forfait:fo?m.forfait:0,heures:fo?0:m.heures,total:fo?r2(m.forfait*nb):0})}
+     const n=1+extras.length;toast((n>1?n+' interventions enregistrées':'Enregistré')+(doc.mois!==S.M?' dans '+mLabel(doc.mois):''))}});
+  if(!i.id&&!ro){const f=$('#dform');let k=0;
+    $('#mAdd').onclick=()=>{$('#mRows').insertAdjacentHTML('beforeend',`<div class="mrow" style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto auto;gap:8px;align-items:end;margin-bottom:8px">
+      <label>Personne ${k+2}<input name="mAgent${k}" list="dlAgents" autocomplete="off"></label>
+      <span class="mH" style="display:contents"><label>Début<input type="time" name="mDeb${k}"></label><label>Fin<input type="time" name="mFin${k}"></label><label>Total h<input type="number" step="0.01" min="0" name="mTot${k}"></label></span>
+      <span class="mF" style="display:none"><label>Forfait unitaire (€)<input type="number" step="0.01" name="mFor${k}"></label><span></span><span></span></span>
+      <span class="mCalc mut" style="font-size:12px;white-space:nowrap;padding-bottom:10px"></span>
+      <button type="button" class="btn ghost" data-mrm aria-label="Retirer cette personne">Retirer</button></div>`);k++;f.oninput?.();$('#mRows .mrow:last-child input').focus()};
+    f.addEventListener('click',e=>{const b=e.target.closest('[data-mrm]');if(!b)return;b.closest('.mrow').remove();f.oninput?.()})}
 }
+// valeurs d'une personne supplémentaire : heures ou forfait propres, sinon ceux de la première personne
+function multiVal(row,v,form,fo){const g=n=>row.querySelector(`[name^="${n}"]`)?.value||'';
+  const nb=num(fo?form.nbF.value:form.nb.value)||1;const deb=g('mDeb'),fin=g('mFin'),tot=g('mTot'),fr=g('mFor');
+  let hDebut=deb,hFin=fin,hTot=tot!==''?num(tot):null;
+  if(!deb&&!fin&&tot===''){hDebut=form.hDebut.value;hFin=form.hFin.value;hTot=form.hTot.value!==''?num(form.hTot.value):null}
+  const heures=hTot!=null?hTot:(hDebut&&hFin?r2(dur(hDebut,hFin)*nb):0);
+  return{agent:g('mAgent').trim(),hDebut,hFin,hTot,heures,nb,forfait:fr!==''?num(fr):num(form.forfait.value)}}
 function agentForm(a={}){openDlg(a.id?"Fiche agent":'Nouvel agent',`${F('nom','Nom et prénom','text',a.nom,'class="full"')}<label>Type de contrat<select name="contrat">${opt(S.cfg.contrats,a.contrat)}</select></label>${F('tauxH','Taux horaire auto-entrepreneur (€ / h)','number',a.tauxH,'step="0.01" min="0"')}`,
   {path:a.id&&'agents/'+a.id,onDel:a.id&&(()=>db.doc('agents/'+a.id).delete()),onSave:async v=>{if(!v.nom)return false;const d={...(a.id?S.agents.find(x=>x.id===a.id)||{}:{}),nom:v.nom,contrat:v.contrat,tauxH:num(v.tauxH)||null};delete d.id;await(a.id?db.doc('agents/'+a.id).set(d):db.collection('agents').add(d));toast('Enregistré')}})}
 function siteForm(s={}){openDlg(s.id?'Fiche site':'Nouveau site',`${F('nom','Nom du site','text',s.nom)}<label>Groupe de chantier<select name="groupe">${opt(S.cfg.groupes,s.groupe)}</select></label>`,
