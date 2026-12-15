@@ -911,7 +911,7 @@ function parseBulletinSage(pages){
   if(!B.nom)err.push('nom du salarié introuvable');
   if(!B.mois)err.push('période introuvable');
   // fiche à zéro (aucun élément de salaire) : acceptée avec des montants nuls
-  if(B.brut===null&&B.nom&&B.mois&&!B.gains.some(g=>g.montant)){B.gains=[];B.zero=true;B.brut=0;B.cotSal??=0;B.cotPat??=0;B.net??=0;B.netAvantImpot??=0;B.coutEmployeur??=0;B.hPay??=0}
+  if(B.brut===null&&B.nom&&B.mois&&(!B.gains.some(g=>g.montant)||Math.abs(B.gains.reduce((a,g)=>a+(g.montant||0),0))<0.01)){B.gains=[];B.zero=true;B.brut=0;B.cotSal??=0;B.cotPat??=0;B.net??=0;B.netAvantImpot??=0;B.coutEmployeur??=0;B.hPay??=0}
   if(B.brut===null)err.push('salaire brut introuvable');
   if(B.cotPat===null&&!B.zero)err.push('total des cotisations introuvable');
   if(B.coutEmployeur===null&&B.brut!==null&&B.cotPat!==null)B.coutEmployeur=r2(B.brut+B.cotPat);
