@@ -1141,7 +1141,22 @@ async function chargerSalaires(force){if(S.sal&&!force&&S.sal.loading)return;S.s
 function ctrlData(){const mo=salMois();if(!mo)return null;const al=S.mCfg?.alias||{};
   const L=masseLines();const MA={};L.forEach(l=>{if(!l.agent)return;const k=nKey(l.agent);const x=MA[k]??={k,agents:new Set(),net:0,rows:[]};x.agents.add(l.agent);x.net+=l.net||0});
   const keys=Object.keys(MA);const amb=k=>keys.filter(x=>x===k);
-  const R=(mo.rows||[]).map(r=>({nom:String(r.nom||'').trim(),m:salMontant(r),soc:r.societe||'',pt:String(r.pointage||'')})).filter(r=>r.m);
+  const pnum=v=>{if(v===''||v==null)return null;const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));return isFinite(n)?n:null};
+  const R=(mo.rows||[]).map(r=>{const pt=String(r.pointage||'');const esp=pnum(r.espece),mt=pnum(r.montant);
+    // régularisations notées seules sur une ligne du pointage (« -4 », « 4 + 4 », « 12 »…) : dû ou trop-perçu des mois passés
+    // les chiffres seuls du pointage ne sont une régularisation que s'ils figurent comme terme simple (sans ×) dans la formule du montant ;
+    // sans formule, seuls les petits montants (moins de 50 €) sont pris comme régularisation (sinon ce sont souvent des heures)
+    const fx=String(r.fx?.montant||'').replace(/\s/g,'').replace(/,/g,'.');
+    const termes=fx?(fx.match(/[+\-]?[^+\-]+/g)||[]).filter(t=>/^[+\-]?\d+(?:\.\d+)?$/.test(t)).map(Number):null;
+    let reg=0;const notes=[];pt.split(/\n/).map(l=>l.trim()).filter(Boolean).forEach(l=>{
+      if(/^[+\-]?\s*\d+(?:[.,]\d+)?(?:\s*[+\-]\s*\d+(?:[.,]\d+)?)*$/.test(l)){
+        const vs=(l.replace(/\s/g,'').replace(/,/g,'.').match(/[+\-]?\d+(?:\.\d+)?/g)||[]).map(Number);
+        const ok=vs.filter(v=>termes?termes.some(t=>Math.abs(t-v)<0.005):Math.abs(v)<50);
+        reg+=ok.reduce((a,v)=>a+v,0);if(ok.length<vs.length)notes.push(l)}
+      else notes.push(l)});
+    if(r.infos)notes.push(String(r.infos));
+    const pret=pnum(r.pret),remb=pnum(r.remb);
+    return{nom:String(r.nom||'').trim(),m:salMontant(r),soc:r.societe||'',pt,arr:esp!=null&&mt!=null?r2(mt-esp):0,reg:r2(reg),notes,pret:pret?{pret,remb:remb||0,solde:r2(pret-(remb||0))}:null}}).filter(r=>r.m);
   const libres=[];
   R.forEach(r=>{let k=null,how='';const a=al[nKey(r.nom)];
     if(a&&MA[nKey(a)]){k=nKey(a);how='associé'}
@@ -1153,8 +1168,21 @@ function ctrlData(){const mo=salMois();if(!mo)return null;const al=S.mCfg?.alias
   const seuil=num(S.mCfg?.seuilCtrl)||20;
   const lignes=Object.values(MA).map(x=>{const sal=x.rows.reduce((a,r)=>a+r.m,0);const ec=r2(x.net-sal);
     const hors=[...x.agents].some(a=>(S.mCfg?.horsSal||[]).includes(norm(a)));
-    const st=!x.rows.length?(hors?'hors':x.net>0.5?'absent':'ok'):x.rows.some(r=>r.how==='proche')?'proche':Math.abs(ec)>seuil?'ecart':'ok';
-    return{...x,agent:[...x.agents].join(' / '),sal,ec,st}});
+    // explication de l'écart à partir de Gestion des salaires :
+    //  écart = net masse − versé = (net masse − (montant − régularisations)) + arrondi espèces − régularisations
+    const arr=r2(x.rows.reduce((a,r)=>a+r.arr,0)),reg=r2(x.rows.reduce((a,r)=>a+r.reg,0));
+    const reste=r2(ec-arr+reg);const pr=x.rows.find(r=>r.pret&&r.pret.solde>0)?.pret||null;
+    const ex=[];if(Math.abs(arr)>=0.01)ex.push(`Arrondi espèces : ${arr>0?'+':''}${fE(arr)}`);
+    if(Math.abs(reg)>=0.01)ex.push(`Régularisation mois passé notée : ${reg>0?'+':''}${fE(reg)} (${reg<0?'retenue':'rappel'})`);
+    if(pr)ex.push(`Prêt en cours : ${fE(pr.pret)} prêtés, ${fE(pr.remb)} remboursés, reste ${fE(pr.solde)}`);
+    const notes=[...new Set(x.rows.flatMap(r=>r.notes))];
+    let st;
+    if(!x.rows.length)st=hors?'hors':x.net>0.5?'absent':'ok';
+    else if(Math.abs(ec)<=seuil&&Math.abs(reste)<=seuil)st=x.rows.some(r=>r.how==='proche')?'proche':'ok';
+    else if(Math.abs(reste)<=1)st=x.rows.some(r=>r.how==='proche')?'proche':'explique';
+    else if(pr&&reste>0)st='pret';
+    else st=x.rows.some(r=>r.how==='proche')&&Math.abs(reste)<=seuil?'proche':'ecart';
+    return{...x,agent:[...x.agents].join(' / '),sal,ec,st,ex,reste,notes}});
   libres.filter(r=>r.m).forEach(r=>lignes.push({agent:'',agents:new Set(),net:0,rows:[r],sal:r.m,ec:r2(-r.m),st:'manque',k:'',libre:r}));
   return{mo,lignes,seuil,totM:lignes.reduce((a,x)=>a+x.net,0),totS:R.reduce((a,r)=>a+r.m,0)}}
 function vCtrl(){
@@ -1164,26 +1192,26 @@ function vCtrl(){
   if(S.sal.err)return`<div class="card"><p>Lecture impossible de Gestion des salaires : ${esc(S.sal.err)}</p><button class="btn" data-a="ctrlReload">Réessayer</button></div>`;
   const D=ctrlData();
   if(!D)return`<div class="card"><p>Aucun mois « ${esc(mLabel(S.M))} » dans Gestion des salaires.</p><button class="btn" data-a="ctrlReload">Actualiser</button></div>`;
-  const LAB={absent:['Absent de Gestion des salaires','abs'],manque:['Payé mais absent de la masse','abs'],proche:['Nom proche : à confirmer','warn'],ecart:['Écart','warn'],ok:['OK','ok'],hors:['Payé hors Gestion des salaires','ok']};
-  const ORD={manque:0,absent:1,proche:2,ecart:3,hors:4,ok:5};
+  const LAB={absent:['Absent de Gestion des salaires','abs'],manque:['Payé mais absent de la masse','abs'],proche:['Nom proche : à confirmer','warn'],ecart:['Écart non expliqué','abs'],explique:['Écart expliqué','ok'],pret:['Prêt en cours : à confirmer','warn'],ok:['OK','ok'],hors:['Payé hors Gestion des salaires','ok']};
+  const ORD={ecart:0,manque:1,absent:2,proche:3,pret:4,explique:5,hors:6,ok:7};
   const tous=!!S.ctrlTous;const vis=D.lignes.filter(x=>tous||(x.st!=='ok'&&x.st!=='hors')).sort((a,b)=>ORD[a.st]-ORD[b.st]||Math.abs(b.ec)-Math.abs(a.ec));
   const cnt=k=>D.lignes.filter(x=>x.st===k).length;const ags=[...new Set(masseLines().map(l=>l.agent).filter(Boolean))].sort();
   const kp=(x,l)=>`<div class="kpi"><b>${x}</b><span>${l}</span></div>`;
   const al=Object.entries(S.mCfg?.alias||{});
-  return`<div class="kpis">${kp(fE(r2(D.totM)),'Net masse salariale')}${kp(fE(r2(D.totS)),'Total à verser (Gestion des salaires)')}${kp(fE(r2(D.totM-D.totS)),'Écart')}${kp(cnt('ok'),'Agents identiques')}${cnt('hors')?kp(cnt('hors'),'Payés hors Gestion des salaires'):''}${kp(cnt('ecart')+cnt('proche')+cnt('absent')+cnt('manque'),'À vérifier')}</div>
+  return`<div class="kpis">${kp(fE(r2(D.totM)),'Net masse salariale')}${kp(fE(r2(D.totS)),'Total à verser (Gestion des salaires)')}${kp(fE(r2(D.totM-D.totS)),'Écart')}${kp(cnt('ok'),'Agents identiques')}${cnt('hors')?kp(cnt('hors'),'Payés hors Gestion des salaires'):''}${kp(cnt('ecart')+cnt('absent')+cnt('manque'),'Écarts sans explication')}${kp(cnt('proche')+cnt('pret'),'À confirmer')}${kp(cnt('explique'),'Écarts expliqués')}</div>
    <div class="tools"><label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" data-a="ctrlTous"${tous?' checked':''}> Afficher aussi les agents identiques</label>
     <label>Seuil d'écart <input type="number" min="0" step="1" class="txin" data-seuil value="${D.seuil}" aria-label="Seuil d'écart en euros"> €</label>
     <button class="btn" data-a="ctrlReload">Actualiser</button><span class="mut" style="font-size:13px">Lu le ${S.sal.le.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})} · lecture seule, rien n'est modifié dans Gestion des salaires</span></div>
-   <div class="scroll full"><table><thead><tr><th>Agent (masse salariale)</th><th>Nom dans Gestion des salaires</th><th class="num">Net masse</th><th class="num">À verser</th><th class="num">Écart</th><th>Statut</th><th>Action</th></tr></thead><tbody>
+   <div class="scroll full"><table><thead><tr><th>Agent (masse salariale)</th><th>Nom dans Gestion des salaires</th><th class="num">Net masse</th><th class="num">À verser</th><th class="num">Écart</th><th>Statut</th><th>D'où vient l'écart</th><th>Action</th></tr></thead><tbody>
    ${vis.map(x=>{const[l,c]=LAB[x.st];const noms=x.rows.map(r=>esc(r.nom)+(r.soc?` <span class="mut">(${esc(r.soc)})</span>`:'')+(x.rows.length>1?` <span class="mut">${fE(r2(r.m))}</span>`:'')).join('<br>')||'<span class="mut">–</span>';
      let act='';
      if(x.st==='manque')act=`<select class="txin" style="width:200px" data-alias="${esc(x.libre.nom)}" aria-label="Associer ${esc(x.libre.nom)} à un agent"><option value="">Associer à un agent…</option>${ags.map(a=>`<option>${esc(a)}</option>`).join('')}</select>`;
      else if(x.st==='absent')act=`<button class="btn ghost" data-hors="${esc([...x.agents][0])}" title="Par exemple payé dans l'espace direction">Payé ailleurs</button>`;
      else if(x.st==='hors')act=`<button class="btn ghost" data-hors-off="${esc([...x.agents][0])}">Annuler</button>`;
      else if(x.st==='proche')act=[...new Set(x.rows.filter(r=>r.how==='proche').map(r=>r.nom))].map(nom=>({nom})).map(r=>`<button class="btn" data-confirm="${esc(r.nom)}" data-agent="${esc([...x.agents][0])}">Confirmer « ${esc(r.nom)} »</button>`).join(' ');
-     return`<tr><td>${x.agent?'<b>'+esc(x.agent)+'</b>':'<span class="mut">–</span>'}</td><td>${noms}</td><td class="num">${fE(r2(x.net))}</td><td class="num">${fE(r2(x.sal))}</td><td class="num"><b>${x.ec>0?'+':''}${fE(x.ec)}</b></td><td><span class="chip ${c}">${l}</span></td><td>${act}</td></tr>`}).join('')||'<tr><td colspan="7">Aucun écart au-delà du seuil.</td></tr>'}
+     return`<tr><td>${x.agent?'<b>'+esc(x.agent)+'</b>':'<span class="mut">–</span>'}</td><td>${noms}</td><td class="num">${fE(r2(x.net))}</td><td class="num">${fE(r2(x.sal))}</td><td class="num"><b>${x.ec>0?'+':''}${fE(x.ec)}</b></td><td><span class="chip ${c}">${l}</span></td><td style="font-size:12px;max-width:340px">${[...(x.ex||[]).map(t=>esc(t)),x.st==='ecart'&&x.rows.length?`<b>Reste non expliqué : ${x.reste>0?'+':''}${fE(x.reste)}</b>`:'',x.notes?.length?`<span class="mut">Notes : ${x.notes.map(esc).join(' · ')}</span>`:''].filter(Boolean).join('<br>')}</td><td>${act}</td></tr>`}).join('')||'<tr><td colspan="8">Aucun écart au-delà du seuil.</td></tr>'}
    </tbody></table></div>
-   <p class="mut" style="font-size:13px">Écart = net de la masse salariale − montant à verser (espèces si renseigné, sinon montant). Un écart positif veut dire que la masse compte plus que ce qui est versé. « Payé ailleurs » sert aux agents payés hors de Gestion des salaires (espace direction, par exemple) : ils ne remontent plus comme écart. Les noms sont rapprochés automatiquement ; une association confirmée est retenue pour les mois suivants.</p>
+   <p class="mut" style="font-size:13px">Écart = net de la masse salariale − montant à verser (espèces si renseigné, sinon montant). Un écart positif veut dire que la masse compte plus que ce qui est versé. L'écart est expliqué automatiquement quand il vient de l'arrondi des espèces (montant ≠ espèces) ou d'une régularisation notée seule sur une ligne du pointage (« -4 », « 12 »…). Un prêt en cours est signalé à confirmer, car le montant remboursé ce mois-ci n'est pas indiqué. Ce qui reste est en rouge, en tête de liste, pour vérification. « Payé ailleurs » sert aux agents payés hors de Gestion des salaires (espace direction, par exemple) : ils ne remontent plus comme écart. Les noms sont rapprochés automatiquement ; une association confirmée est retenue pour les mois suivants.</p>
    ${al.length?`<details><summary>Associations de noms enregistrées (${al.length})</summary><ul>${al.map(([k,a])=>`<li>${esc(k)} → <b>${esc(a)}</b> <button class="btn ghost" data-unalias="${esc(k)}">Retirer</button></li>`).join('')}</ul></details>`:''}`}
 document.addEventListener('click',e=>{if(e.target.closest('label[data-fplus],input[data-fplus]'))e.stopPropagation()},true);
 document.addEventListener('change',async e=>{const t=e.target;if(t.dataset?.fplus==null)return;const k=norm(t.dataset.fplus);
