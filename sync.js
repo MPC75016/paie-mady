@@ -108,6 +108,10 @@ let deferred=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();
 if('serviceWorker'in navigator&&APP.sw)addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{}));
 // ---------- API utilisée par l'application
 const dir=()=>profil?.role==='direction';
+// lecture seule de l'appli « Gestion des salaires » (aucune écriture possible depuis ici)
+window.lireSalaires=async()=>{await ready;if(!sb||!session)throw new Error('non connecté');
+  const{data,error}=await sb.from('salaires_docs').select('data').eq('path','etat/main').maybeSingle();
+  if(error)throw error;return data?.data||null};
 window.claude={use:async k=>{
   if(k==='db')return ready;
   if(k==='user')return{id:async()=>(await ready,session?.user?.id||null),email:async()=>(await ready,session?.user?.email||''),canEdit:async()=>(await ready,dir()),isOwner:async()=>(await ready,dir()),can:async()=>true};

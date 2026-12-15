@@ -68,6 +68,7 @@ tfoot td{font-weight:700;background:var(--panel)}
 .chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--panel);margin:1px 4px 1px 0;white-space:nowrap}
 .chip.abs{background:light-dark(#f8e3e6,#3a2228);color:light-dark(#a3434f,#f0a7b1)}
 .chip.ok{background:var(--okbg);color:var(--ok)}
+.chip.warn{background:light-dark(#fdf0d5,#3a3020);color:light-dark(#8a5a00,#f3c86b)}
 tr.vok td{background:light-dark(#e6f4ec,#14261c)!important}tr.vok td:first-child{box-shadow:inset 5px 0 0 var(--ok)}.vst{font-size:13px}.vst.ok{color:var(--ok)}.vst.ko{color:light-dark(#a3434f,#f0a7b1)} tr.trl td{background:light-dark(#f1f4f7,#1a222b)!important;color:var(--mut)}tr.trl td b{color:var(--mut)}
 .trc{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}.trc input{width:20px;height:20px;min-height:0}
 .chip.rep{background:light-dark(#e1eef5,#16303d);color:var(--slate)}
@@ -1123,8 +1124,73 @@ document.addEventListener('change',e=>{if(e.target.id==='evoFirst'){S.evoFirst=e
 
 function vMasse(){const v=S.mView||'synth';
   const head=`<div class="tools"><h2>Masse salariale · ${esc(mLabel(S.M))}</h2><button class="btn pri" data-a="importBul">Importer des fiches de paie (PDF)</button><button class="btn" data-a="exportMasse">Exporter Excel</button></div>
-   <div class="mtabs" role="tablist">${[['synth','Synthèse'],['evo','Évolution'],['detail','Détail']].map(([k,l])=>`<button type="button" role="tab" data-mv="${k}" aria-selected="${v===k}">${l}</button>`).join('')}</div>`;
-  return head+(v==='evo'?vEvo():v==='detail'?vMasseDetail():vSynth())}
+   <div class="mtabs" role="tablist">${[['synth','Synthèse'],['evo','Évolution'],['detail','Détail'],['ctrl','Contrôle paiements']].map(([k,l])=>`<button type="button" role="tab" data-mv="${k}" aria-selected="${v===k}">${l}</button>`).join('')}</div>`;
+  return head+(v==='evo'?vEvo():v==='detail'?vMasseDetail():v==='ctrl'?vCtrl():vSynth())}
+// ---------- Contrôle paiements : masse salariale ↔ Gestion des salaires (lecture seule)
+const MOISFR=['janvier','fevrier','mars','avril','mai','juin','juillet','aout','septembre','octobre','novembre','decembre'];
+const sans=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+const NSTOP=new Set(['NOUVEAU','SUPERVISEUR','DE','EP','H']);
+const nKey=t=>[...new Set(sans(t).replace(/[^A-Z]+/g,' ').split(' ').filter(w=>w&&!NSTOP.has(w)))].sort().join(' ');
+const lev=(a,b)=>{const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length]};
+const salMontant=r=>{const p=v=>{if(v===''||v==null)return null;const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));return isFinite(n)?n:null};const e=p(r.espece);return e!=null?e:(p(r.montant)||0)};
+function salMois(){const st=S.sal?.data;if(!st)return null;const[y,m]=(S.M||'').split('-');const want=MOISFR[+m-1]+' '+y;
+  return(st.months||[]).find(x=>sans(x.name).toLowerCase().replace(/\s+/g,' ').trim()===want)||null}
+async function chargerSalaires(force){if(S.sal&&!force&&S.sal.loading)return;S.sal={loading:true};render();
+  try{const d=await window.lireSalaires();S.sal={data:d,le:new Date()}}catch(e){S.sal={err:/permission|denied|42501|RLS/i.test(String(e?.message||e?.code))?'acces':String(e?.message||e)}}render()}
+function ctrlData(){const mo=salMois();if(!mo)return null;const al=S.mCfg?.alias||{};
+  const L=masseLines();const MA={};L.forEach(l=>{if(!l.agent)return;const k=nKey(l.agent);const x=MA[k]??={k,agents:new Set(),net:0,rows:[]};x.agents.add(l.agent);x.net+=l.net||0});
+  const keys=Object.keys(MA);const amb=k=>keys.filter(x=>x===k);
+  const R=(mo.rows||[]).map(r=>({nom:String(r.nom||'').trim(),m:salMontant(r),soc:r.societe||'',pt:String(r.pointage||'')})).filter(r=>r.m);
+  const libres=[];
+  R.forEach(r=>{let k=null,how='';const a=al[nKey(r.nom)];
+    if(a&&MA[nKey(a)]){k=nKey(a);how='associé'}
+    else if(MA[nKey(r.nom)]){k=nKey(r.nom);how='exact'}
+    else{const t=nKey(r.nom).split(' ');const sub=keys.filter(x=>{const u=x.split(' ');return(t.length>=2&&u.length>=2&&(t.every(w=>u.includes(w))||u.every(w=>t.includes(w))))||(u.length===1&&t.length>=2&&u[0].length>=4&&t.includes(u[0])&&keys.filter(z=>z.split(' ').includes(u[0])).length===1)});
+      if(sub.length===1){k=sub[0];how='proche'}
+      else{const c=keys.map(x=>[x,lev(x,nKey(r.nom))]).filter(([x,d])=>d<=Math.max(2,Math.round(x.length*0.15))).sort((a,b)=>a[1]-b[1]);if(c.length&&(c.length===1||c[0][1]<c[1][1])){k=c[0][0];how='proche'}}}
+    if(k){const x=MA[k];x.rows.push({...r,how})}else libres.push(r)});
+  const seuil=num(S.mCfg?.seuilCtrl)||20;
+  const lignes=Object.values(MA).map(x=>{const sal=x.rows.reduce((a,r)=>a+r.m,0);const ec=r2(x.net-sal);
+    const st=!x.rows.length?(x.net>0.5?'absent':'ok'):x.rows.some(r=>r.how==='proche')?'proche':Math.abs(ec)>seuil?'ecart':'ok';
+    return{...x,agent:[...x.agents].join(' / '),sal,ec,st}});
+  libres.filter(r=>r.m).forEach(r=>lignes.push({agent:'',agents:new Set(),net:0,rows:[r],sal:r.m,ec:r2(-r.m),st:'manque',k:'',libre:r}));
+  return{mo,lignes,seuil,totM:lignes.reduce((a,x)=>a+x.net,0),totS:R.reduce((a,r)=>a+r.m,0)}}
+function vCtrl(){
+  if(!S.sal)setTimeout(()=>chargerSalaires(),0);
+  if(!S.sal||S.sal.loading)return'<div class="card"><p>Lecture de Gestion des salaires…</p></div>';
+  if(S.sal.err==='acces')return'<div class="card"><p>Votre compte n\'a pas accès à l\'appli Gestion des salaires : le contrôle ne peut pas être affiché. Demandez cet accès à la direction depuis le portail.</p></div>';
+  if(S.sal.err)return`<div class="card"><p>Lecture impossible de Gestion des salaires : ${esc(S.sal.err)}</p><button class="btn" data-a="ctrlReload">Réessayer</button></div>`;
+  const D=ctrlData();
+  if(!D)return`<div class="card"><p>Aucun mois « ${esc(mLabel(S.M))} » dans Gestion des salaires.</p><button class="btn" data-a="ctrlReload">Actualiser</button></div>`;
+  const LAB={absent:['Absent de Gestion des salaires','abs'],manque:['Payé mais absent de la masse','abs'],proche:['Nom proche : à confirmer','warn'],ecart:['Écart','warn'],ok:['OK','ok']};
+  const ORD={manque:0,absent:1,proche:2,ecart:3,ok:4};
+  const tous=!!S.ctrlTous;const vis=D.lignes.filter(x=>tous||x.st!=='ok').sort((a,b)=>ORD[a.st]-ORD[b.st]||Math.abs(b.ec)-Math.abs(a.ec));
+  const cnt=k=>D.lignes.filter(x=>x.st===k).length;const ags=[...new Set(masseLines().map(l=>l.agent).filter(Boolean))].sort();
+  const kp=(x,l)=>`<div class="kpi"><b>${x}</b><span>${l}</span></div>`;
+  const al=Object.entries(S.mCfg?.alias||{});
+  return`<div class="kpis">${kp(fE(r2(D.totM)),'Net masse salariale')}${kp(fE(r2(D.totS)),'Total à verser (Gestion des salaires)')}${kp(fE(r2(D.totM-D.totS)),'Écart')}${kp(cnt('ok'),'Agents identiques')}${kp(cnt('ecart')+cnt('proche')+cnt('absent')+cnt('manque'),'À vérifier')}</div>
+   <div class="tools"><label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" data-a="ctrlTous"${tous?' checked':''}> Afficher aussi les agents identiques</label>
+    <label>Seuil d'écart <input type="number" min="0" step="1" class="txin" data-seuil value="${D.seuil}" aria-label="Seuil d'écart en euros"> €</label>
+    <button class="btn" data-a="ctrlReload">Actualiser</button><span class="mut" style="font-size:13px">Lu le ${S.sal.le.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})} · lecture seule, rien n'est modifié dans Gestion des salaires</span></div>
+   <div class="scroll full"><table><thead><tr><th>Agent (masse salariale)</th><th>Nom dans Gestion des salaires</th><th class="num">Net masse</th><th class="num">À verser</th><th class="num">Écart</th><th>Statut</th><th>Action</th></tr></thead><tbody>
+   ${vis.map(x=>{const[l,c]=LAB[x.st];const noms=x.rows.map(r=>esc(r.nom)+(r.soc?` <span class="mut">(${esc(r.soc)})</span>`:'')+(x.rows.length>1?` <span class="mut">${fE(r2(r.m))}</span>`:'')).join('<br>')||'<span class="mut">–</span>';
+     let act='';
+     if(x.st==='manque')act=`<select class="txin" style="width:200px" data-alias="${esc(x.libre.nom)}" aria-label="Associer ${esc(x.libre.nom)} à un agent"><option value="">Associer à un agent…</option>${ags.map(a=>`<option>${esc(a)}</option>`).join('')}</select>`;
+     else if(x.st==='proche')act=[...new Set(x.rows.filter(r=>r.how==='proche').map(r=>r.nom))].map(nom=>({nom})).map(r=>`<button class="btn" data-confirm="${esc(r.nom)}" data-agent="${esc([...x.agents][0])}">Confirmer « ${esc(r.nom)} »</button>`).join(' ');
+     return`<tr><td>${x.agent?'<b>'+esc(x.agent)+'</b>':'<span class="mut">–</span>'}</td><td>${noms}</td><td class="num">${fE(r2(x.net))}</td><td class="num">${fE(r2(x.sal))}</td><td class="num"><b>${x.ec>0?'+':''}${fE(x.ec)}</b></td><td><span class="chip ${c}">${l}</span></td><td>${act}</td></tr>`}).join('')||'<tr><td colspan="7">Aucun écart au-delà du seuil.</td></tr>'}
+   </tbody></table></div>
+   <p class="mut" style="font-size:13px">Écart = net de la masse salariale − montant à verser (espèces si renseigné, sinon montant). Un écart positif veut dire que la masse compte plus que ce qui est versé. Les noms sont rapprochés automatiquement ; une association confirmée est retenue pour les mois suivants.</p>
+   ${al.length?`<details><summary>Associations de noms enregistrées (${al.length})</summary><ul>${al.map(([k,a])=>`<li>${esc(k)} → <b>${esc(a)}</b> <button class="btn ghost" data-unalias="${esc(k)}">Retirer</button></li>`).join('')}</ul></details>`:''}`}
+async function saveAlias(k,a){const al={...(S.mCfg?.alias||{})};if(a)al[nKey(k)]=a;else delete al[k];
+  try{await db.doc('config/masse').set({...(S.mCfg||{}),alias:al});S.mCfg={...(S.mCfg||{}),alias:al};render();toast(a?`« ${k} » associé à ${a}`:'Association retirée')}catch(e){toast('Erreur : '+e.message)}}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-confirm],[data-unalias],[data-a=ctrlReload]');if(!t)return;
+  if(t.dataset.a==='ctrlReload'){chargerSalaires(true);return}
+  if(t.dataset.confirm){saveAlias(t.dataset.confirm,t.dataset.agent);return}
+  if(t.dataset.unalias!=null)saveAlias(t.dataset.unalias,null)});
+document.addEventListener('change',async e=>{const t=e.target;
+  if(t.dataset?.a==='ctrlTous'){S.ctrlTous=t.checked;render();return}
+  if(t.dataset?.alias!=null&&t.value){saveAlias(t.dataset.alias,t.value);return}
+  if(t.hasAttribute?.('data-seuil')){try{await db.doc('config/masse').set({...(S.mCfg||{}),seuilCtrl:num(t.value)});}catch(er){toast('Erreur : '+er.message)}}});
 function bulDetail(id){const b=S.bul.find(x=>x.id===id);if(!b)return;const v=mVals(b);const parts=partsOf(b,lineSplit());
   const kp=(x,l)=>`<div class="kpi"><b>${x}</b><span>${l}</span></div>`;
   const tbl=(head,rows)=>`<div class="scroll full"><table><thead><tr>${head.map(x=>`<th${/^(Base|Taux|Montant|Heures|Part|Coût|Brut|Net)/.test(x)?' class="num"':''}>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
